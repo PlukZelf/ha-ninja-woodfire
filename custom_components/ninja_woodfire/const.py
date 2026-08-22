@@ -14,6 +14,7 @@ COMPANY_ID = 0x0C4F
 # Config entry keys
 CONF_ADDRESS = "address"
 CONF_NAME = "name"
+CONF_CONNECT_ENABLED = "connect_enabled"
 
 # Heartbeat interval (seconds): how often the coordinator re-evaluates the
 # "recently seen" flag. The grill advertises every few seconds, so a short

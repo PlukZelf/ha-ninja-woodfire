@@ -9,7 +9,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_NAME, Platform
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_ADDRESS, DOMAIN
+from .const import CONF_ADDRESS, CONF_CONNECT_ENABLED, DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -17,6 +17,7 @@ PLATFORMS: list[Platform] = [
     Platform.SENSOR,
     Platform.BINARY_SENSOR,
     Platform.NUMBER,
+    Platform.SWITCH,
 ]
 
 if TYPE_CHECKING:
@@ -30,8 +31,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: NinjaWoodfireConfigEntry
 
     address: str = entry.data[CONF_ADDRESS]
     name: str = entry.data.get(CONF_NAME, "Ninja Woodfire")
+    connect_enabled: bool = entry.options.get(CONF_CONNECT_ENABLED, True)
 
-    coordinator = NinjaWoodfireCoordinator(hass, address=address, name=name)
+    coordinator = NinjaWoodfireCoordinator(
+        hass,
+        address=address,
+        name=name,
+        connect_enabled=connect_enabled,
+    )
     entry.runtime_data = coordinator
 
     await coordinator.async_start()

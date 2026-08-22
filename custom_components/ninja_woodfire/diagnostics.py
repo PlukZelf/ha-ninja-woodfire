@@ -28,6 +28,7 @@ async def async_get_config_entry_diagnostics(
         decoded_fields = decode_fields(state.raw_indicate)
 
     return {
+        "connect_enabled": coordinator.connect_enabled,
         "recently_seen": coordinator.is_recently_seen,
         "connected": state.connected,
         "raw_encrypted_hex": state.raw_notify.hex(" ") if state.raw_notify else None,
