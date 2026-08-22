@@ -15,6 +15,8 @@ A local Home Assistant integration for the Ninja Woodfire Pro outdoor grill. It 
 
 - **Passive** BLE advertisement decoding — no connection to the grill, no pairing, no interference with the Ninja app.
 - Read-only sensors and binary sensors for grill state, decoded locally from the broadcast packets.
+- A `switch.ninja_woodfire_connect` toggle to enable/disable connection tracking.  
+  When OFF, the integration stops scanning for this grill and `binary_sensor.ninja_woodfire_connected` stays OFF.
 
 There are **no control entities** (start/stop cook, set temperature, etc.). Sending commands would require the grill's GATT command channel, whose **per-session** encryption is not yet solved. Recent reverse-engineering has confirmed the grill accepts a from-scratch local BLE client (no app, no cloud) and has captured the plaintext state and command formats — the one remaining blocker is deriving the per-connection session key from the grill's handshake.
 
@@ -97,6 +99,12 @@ The integration is read-only. Some fields are only populated in the relevant coo
 | `binary_sensor.ninja_woodfire_wood_fire` | Woodfire/smoke active |
 | `binary_sensor.ninja_woodfire_probe1_plugged` | Probe 1 plugged in |
 | `binary_sensor.ninja_woodfire_probe2_plugged` | Probe 2 plugged in |
+
+### Switches
+
+| Entity | Description |
+|--------|-------------|
+| `switch.ninja_woodfire_connect` | Enables/disables connection tracking and scan attempts for this grill |
 
 Individual field semantics are still being confirmed against live cook sessions.
 

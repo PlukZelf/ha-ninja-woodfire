@@ -34,7 +34,13 @@ _BUFFER_TIMEOUT = 5.0  # seconds: wait this long for second half to arrive
 class NinjaWoodfireCoordinator(DataUpdateCoordinator[NinjaState]):
     """Owns the passive scanner and holds the current decoded device state."""
 
-    def __init__(self, hass: HomeAssistant, address: str, name: str) -> None:
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        address: str,
+        name: str,
+        connect_enabled: bool,
+    ) -> None:
         super().__init__(
             hass,
             _LOGGER,
@@ -54,6 +60,7 @@ class NinjaWoodfireCoordinator(DataUpdateCoordinator[NinjaState]):
         self._half_buffer: dict[int, tuple[float, bytes]] = {}
         self._single_half_streak = 0
         self._issue_active = False
+        self._connect_enabled = connect_enabled
 
     @property
     def device_name(self) -> str:
@@ -66,20 +73,57 @@ class NinjaWoodfireCoordinator(DataUpdateCoordinator[NinjaState]):
     @property
     def is_recently_seen(self) -> bool:
         """True iff an advertisement was decoded recently."""
+        if not self._connect_enabled:
+            return False
         if not self._last_seen_monotonic:
             return False
         return (time.monotonic() - self._last_seen_monotonic) <= _SEEN_STALE_AFTER
 
+    @property
+    def connect_enabled(self) -> bool:
+        """Whether scanner-based connection tracking is enabled."""
+        return self._connect_enabled
+
     async def async_start(self) -> None:
         """Register the passive scanner. Called from __init__.py setup."""
-        self._scanner.start()
+        if self._connect_enabled:
+            self._scanner.start()
         self._state = NinjaState(connected=False)
         self.async_set_updated_data(self._state)
-        _LOGGER.debug("Passive scanner started for %s", self._address)
+        _LOGGER.debug(
+            "Passive scanner %s for %s",
+            "started" if self._connect_enabled else "disabled",
+            self._address,
+        )
 
     async def async_stop(self) -> None:
         """Unregister the scanner. Called from __init__.py unload."""
         self._scanner.stop()
+        self._clear_passive_scanning_issue()
+
+    @callback
+    def async_set_connect_enabled(self, enabled: bool) -> None:
+        """Enable/disable scanner-based connection attempts."""
+        if self._connect_enabled == enabled:
+            return
+
+        self._connect_enabled = enabled
+        if enabled:
+            self._scanner.start()
+            _LOGGER.debug("Passive scanner enabled for %s", self._address)
+        else:
+            self._scanner.stop()
+            self._last_seen_monotonic = 0.0
+            self._half_buffer.clear()
+            self._single_half_streak = 0
+            self._clear_passive_scanning_issue()
+            _LOGGER.debug("Passive scanner disabled for %s", self._address)
+
+        self._state.connected = False if not enabled else self.is_recently_seen
+        self.async_set_updated_data(self._state)
+
+    @callback
+    def _clear_passive_scanning_issue(self) -> None:
         if self._issue_active:
             ir.async_delete_issue(self.hass, DOMAIN, f"passive_scanning_{self._address}")
             self._issue_active = False
@@ -87,6 +131,8 @@ class NinjaWoodfireCoordinator(DataUpdateCoordinator[NinjaState]):
     @callback
     def _on_halves(self, half1: bytes, half2: bytes) -> None:
         """Handle a decoded advertisement (two raw encrypted halves)."""
+        if not self._connect_enabled:
+            return
         try:
             new_state = build_state_from_halves(half1, half2)
         except ValueError as err:
@@ -99,9 +145,7 @@ class NinjaWoodfireCoordinator(DataUpdateCoordinator[NinjaState]):
         # Clear buffer on successful decode
         self._half_buffer.clear()
         self._single_half_streak = 0
-        if self._issue_active:
-            self._issue_active = False
-            ir.async_delete_issue(self.hass, DOMAIN, f"passive_scanning_{self._address}")
+        self._clear_passive_scanning_issue()
 
     @callback
     def _on_single_half(self, half: bytes) -> None:
@@ -109,6 +153,8 @@ class NinjaWoodfireCoordinator(DataUpdateCoordinator[NinjaState]):
         Handle a single encrypted half (20 or 23 bytes).
         Buffer it and wait for the complementary half within _BUFFER_TIMEOUT.
         """
+        if not self._connect_enabled:
+            return
         now_monotonic = time.monotonic()
         half_len = len(half)
 
