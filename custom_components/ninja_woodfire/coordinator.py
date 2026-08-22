@@ -80,6 +80,20 @@ class NinjaWoodfireCoordinator(DataUpdateCoordinator[NinjaState]):
         return (time.monotonic() - self._last_seen_monotonic) <= _SEEN_STALE_AFTER
 
     @property
+    def is_connected(self) -> bool:
+        """Whether the grill is currently considered connected.
+
+        A powered-off grill is still visible in BLE advertisements in some cases,
+        but it should not be reported as connected. The power-state text from the
+        protocol is therefore treated as authoritative for the connectivity flag.
+        """
+        if not self._connect_enabled:
+            return False
+        if not self.is_recently_seen:
+            return False
+        return self._state.state != "Off"
+
+    @property
     def connect_enabled(self) -> bool:
         """Whether scanner-based connection tracking is enabled."""
         return self._connect_enabled
@@ -119,7 +133,11 @@ class NinjaWoodfireCoordinator(DataUpdateCoordinator[NinjaState]):
             self._clear_passive_scanning_issue()
             _LOGGER.debug("Passive scanner disabled for %s", self._address)
 
-        self._state.connected = False if not enabled else self.is_recently_seen
+        self._state.connected = (
+            self._connect_enabled
+            and self.is_recently_seen
+            and self._state.state != "Off"
+        )
         self.async_set_updated_data(self._state)
 
     @callback
@@ -139,7 +157,7 @@ class NinjaWoodfireCoordinator(DataUpdateCoordinator[NinjaState]):
             _LOGGER.debug("Advert decode failed for %s: %s", self._address, err)
             return
         self._last_seen_monotonic = time.monotonic()
-        new_state.connected = True
+        new_state.connected = new_state.state != "Off"
         self._state = new_state
         self.async_set_updated_data(self._state)
         # Clear buffer on successful decode
@@ -225,5 +243,5 @@ class NinjaWoodfireCoordinator(DataUpdateCoordinator[NinjaState]):
 
     async def _async_update_data(self) -> NinjaState:
         """Heartbeat: refresh the 'recently seen' flag; never fails."""
-        self._state.connected = self.is_recently_seen
+        self._state.connected = self.is_connected
         return self._state
