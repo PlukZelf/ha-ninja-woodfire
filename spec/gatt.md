@@ -61,7 +61,14 @@ eb ce 48 9b b5 c4 da 70 f6 7a f8 58 7e 21 6a 39
 
 Length: 64 bytes.
 
-Current interpretation: unknown. The payloads do not appear to be plain text and may include encrypted or session-specific data. More samples are needed while changing appliance state.
+Current interpretation: AES-256-CBC, confirmed via static analysis of the
+vendor library — the same cipher construction as the (fully solved)
+advertisement channel, but with a **per-session** key negotiated fresh on
+every connection rather than a static one. The key-derivation handshake
+itself is not yet solved; see `ARCHITECTURE.md` for the integration-level
+status. (Deeper reverse-engineering detail — wire-format offsets, native
+memory layout — is intentionally kept out of this public spec; see this
+project's own contribution notes if you're picking that work up.)
 
 ## Android HCI Capture Notes
 

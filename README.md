@@ -143,6 +143,7 @@ The device uses two separate BLE channels with unrelated encryption:
   - The **plaintext state format** (a device-id header + state fields) and the **command format** (simple JSON — `{"cmd": ..., "data": [...]}`) have both been captured.
   - The GATT encryption key is **per-session** — established fresh by a handshake on every connection and not baked into the vendor library (confirmed from three independent angles). Each encrypted message also carries a per-message nonce.
   - The single remaining blocker is reversing that handshake's **key-derivation** (challenge → session key). Until it's solved, GATT state can't be decrypted locally and no commands can be sent — which is why no control entities exist.
+  - Live instrumentation of the official app confirmed it does use this local BLE channel for at least some in-cook commands (not cloud-only), but found no traceable app-layer trigger for the outbound write — command construction and encryption happen entirely inside the vendor's native (Rust) code.
 
 ### Tests
 

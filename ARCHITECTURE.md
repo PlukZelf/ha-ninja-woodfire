@@ -45,7 +45,14 @@ Ninja Woodfire Pro
 ```
 
 There is no reverse (command) path: the GATT command channel's crypto is
-unsolved, so the integration exposes no controls.
+unsolved, so the integration exposes no controls that actually reach the
+grill. Two exceptions exist, neither of which uses GATT:
+
+- `switch.ninja_woodfire_connect` toggles whether the coordinator scans for
+  and tracks this grill at all (a local on/off for the passive listener).
+- `number.py` / `control.py` are a scaffolded write path that currently
+  raises `ControlNotReady` on every call — wired up ahead of time so only
+  `control.py` needs to change once the GATT command crypto is solved.
 
 ## Home Assistant Structure
 
@@ -63,6 +70,10 @@ custom_components/ninja_woodfire/
   protocol.py          shared state types
   sensor.py
   binary_sensor.py
+  switch.py            connect/disconnect toggle (enables/disables scanning)
+  number.py            target-temperature control-path scaffold
+  control.py           write-path scaffold; raises ControlNotReady until the
+                        GATT command crypto is solved (see "Known Risk")
   diagnostics.py
 ```
 

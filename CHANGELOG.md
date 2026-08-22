@@ -38,6 +38,10 @@ The format is based on Keep a Changelog, and this project intends to follow sema
 
 ### Added
 
+- `switch.ninja_woodfire_connect`: toggles connection tracking for the grill.
+  When off, the coordinator stops scanning and the connected binary sensor
+  stays off; when on, tracking resumes.
+
 - Initial repository documentation and project structure.
 - Read-only BLE advertisement scanner for discovery work.
 - Confirmed initial Ninja Woodfire Pro GATT service and characteristic UUIDs.
@@ -74,11 +78,20 @@ The format is based on Keep a Changelog, and this project intends to follow sema
   command crypto runs on a Rust async runtime (tokio) that cannot be driven
   offline the way the advert crypto's leaf function can.
 
+### Fixed
+
+- The connected binary sensor no longer reports true when the decoded state
+  is Off, even if a stale advertisement was seen recently or the connect
+  switch was just toggled back on.
+
 ### Known limitations
 
 - The GATT command channel (needed to send commands) remains unsolved.
   Reverse-engineering is in progress: wire protocol confirmed; offline
   emulator replay **ruled out** (the command crypto is async-runtime-bound,
-  not an offline-emulatable leaf function like the advert crypto); the
-  remaining viable route is a live Frida spawn-inject of the stock app to
-  capture the key while a real command is sent. No control entities exist yet.
+  not an offline-emulatable leaf function like the advert crypto). A live
+  Frida session (non-rooted phone, patched APK) confirmed the stock app does
+  use BLE for at least some in-cook commands and captured real ciphertext,
+  but found no traceable Kotlin/Java-layer trigger for the outbound write —
+  command construction and encryption appear to happen entirely in native
+  Rust. No control entities send anything to the grill yet.

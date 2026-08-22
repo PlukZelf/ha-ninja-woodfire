@@ -62,6 +62,11 @@ key, unsolved, needed only for sending commands).
 ## Sprint 4: Read-Only Polish
 
 - [x] Ship a pure-Python advertisement decoder (no vendor `.so` needed).
+- [x] Add `switch.ninja_woodfire_connect` to enable/disable connection
+      tracking — when off, the coordinator stops scanning for the grill and
+      the connected binary sensor stays off. Also fixed: the connected
+      sensor no longer reports true when the decoded state is Off, even on
+      a stale advertisement or right after the switch is turned back on.
 - [ ] Finish confirming advertisement field semantics against live cook
       sessions (see the open items in Sprint 2).
 - [ ] Document known device models and firmware behavior.
@@ -83,11 +88,18 @@ reverse-engineering is now **actively in progress**, not parked.
       the command crypto needs a live executor + reactor with real BLE I/O,
       which the Unicorn emulator cannot run. The key is not derivable offline.
 - [ ] Phase 2 (now the only viable route) — live Frida on the phone:
-      **spawn-inject the STOCK app** (`frida -U -f`) with anti-detection
-      bypass and hook the crypto exports while a real command is sent,
-      capturing plaintext↔ciphertext↔key from the running async runtime. The
-      earlier attach attempt failed only because the repackaged Gadget build
-      was too unstable to dispatch a command.
+      Frida Gadget via non-destructive APK patching now works reliably
+      (Frida 17 + frida-java-bridge). A live session captured two real
+      48-byte GATT-write ciphertexts correlated with an actual temperature
+      change, and confirmed the app uses BLE (not only cloud) for at least
+      some in-cook actions. Extensive Kotlin/Java-layer hooking (the
+      `Cook`/`GrillCoreModule` call chain, and the React Native New
+      Architecture's `GrillCoreNewArch.gcDispatch` dispatcher) found no
+      traceable trigger for the outbound write — the command construction
+      and encryption appear to happen entirely inside native Rust. Next
+      step: native-level Frida instrumentation (`Interceptor.attach` on the
+      Ghidra-derived offsets) instead of further Kotlin-layer hunting. Full
+      technical detail in the local, gitignored `docs/crypto-status.md`.
 - [ ] Once a session key is captured live, design and
       implement control entities (temperature, cook mode, start/stop,
       etc.) — not started, and not guaranteed until the above lands.

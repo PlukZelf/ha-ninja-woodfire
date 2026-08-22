@@ -7,7 +7,7 @@ Geen cloud, geen Ninja account. GitHub: https://github.com/PlukZelf/ha-ninja-woo
 ## Omgeving
 - HA Core 2026.6.4 / OS 18.0 / Supervisor 2026.06.2
 - HA host: 192.168.10.100 (ARM64, aarch64-linux-musl)
-- Apparaat MAC: 0C:E5:A3:19:80:52 | BLE naam: NCEU0ce5a3198052
+- Apparaat MAC: (geredigeerd — zie lokale, gitignored `ENVIRONMENT.md`) | BLE naam: NCEU0ce5a3198052
 - Android testtelefoon: Pixel 7a (42161JEHN02729), USB debugging aan
 - Mac dev: macOS 11, Python 3.13, Java 10
 
@@ -35,8 +35,8 @@ Geen cloud, geen Ninja account. GitHub: https://github.com/PlukZelf/ha-ninja-woo
 - **GATT-kanaal: nog onopgelost, RE actief in uitvoering (sinds 2026-07-03).**
   Per-sessie key via challenge-response, alleen in-memory, niet direct
   offline af te leiden. Nodig om commando's te STUREN; niet nodig voor
-  read-only monitoring. Drie fases (zie `docs/crypto-status.md`, sectie
-  "GATT session-key attack progress"):
+  read-only monitoring. Drie fases (zie het lokale, gitignored
+  `docs/crypto-status.md` voor de volledige technische details):
   - Fase 1 (wire protocol): **klaar** — handshake-framing bevestigd via
     live btsnoop-capture (CCCD-write → 20-byte challenge → 48-byte writes).
   - Fase 3 (offline emulator-replay): **UITGESLOTEN (doodlopend)** — het
@@ -47,42 +47,30 @@ Geen cloud, geen Ninja account. GitHub: https://github.com/PlukZelf/ha-ninja-woo
     synchrone leaf-functies aanroepen (waarom de advert-crypto werkt) maar
     niet de async executor/reactor draaien die de command-crypto nodig heeft.
     De sessie-sleutel is dus NIET offline af te leiden.
-  - Fase 2 (live Frida-trace): grotendeels achterhaald — zie hieronder,
-    de app stuurt commando's helemaal NIET via BLE.
+  - Fase 2 (live Frida-trace): **actief, nog niet gelukt.** Eerdere aanname
+    dat de app nooit via BLE stuurt is **weerlegd**: een live btsnoop/Frida-
+    capture ving echte 48-byte GATT-writes tijdens een lopende cook op de
+    grill, gecorreleerd met een echte temperatuurwijziging. De app gebruikt
+    BLE dus wél, minstens voor bepaalde acties tijdens een actieve cook.
+    De sleutel/het commando zelf zijn nog niet ontcijferd — zie
+    `docs/crypto-status.md` voor de volledige stand van het live onderzoek.
 - Native library `libgrillcore_android.so` (Rust ARM64) is alleen nog een
   RE-oracle in lokale (niet-gecommitte) tooling, nooit gedistribueerd.
 
-### Aanvulling GATT-kanaal-structuur (22 aug 2026, losse sessie, Ghidra static-only)
-Andere sessie, geen live device — puur statische Ghidra-disassembly van de
-`.so` (rechtstreeks via adb van een geïnstalleerde app getrokken, dus een
-andere buildversie dan eerdere sessies). Loste de async-runtime-blokkade
-hierboven NIET op (die kwam pas na deze sessie in beeld), maar vond wel
-structurele details van het GATT-pad die nog niet elders stonden. Scripts/
-volledige decompile-dumps zijn niet bewaard (zelfde reden als de rest van
-`tools/`: lokale RE-artefacten, niet gecommit) — dit zijn de bevindingen die
-de moeite waard blijven:
+### Aanvulling GATT-kanaal-structuur en live Frida-onderzoek
+Twee losse RE-sessies (22 aug 2026: een static-only Ghidra-pass, en een
+avondsessie met live Frida-instrumentatie op een niet-geroote telefoon)
+vonden structurele details van het GATT-pad (wire-wrapper-formaat,
+per-device sessie-struct-offsets) en deden een grondig live onderzoek naar
+waar de app de uitgaande GATT-write triggert — zonder een vindbare
+Kotlin/Java-niveau-trigger. Beide sessies bevestigden ook dat het
+async-runtime-probleem hierboven (Fase 3) blijft staan.
 
-- **AES-256-CBC specifiek voor het GATT-kanaal bevestigd** (niet alleen het
-  advertisement-kanaal): de cipher-kernfunctie valideert een sleutel van
-  exact 32 bytes en een IV van exact 16 bytes vóór de fixslice64-ronden
-  starten. Zelfde RustCrypto-implementatie als het advertisement-kanaal,
-  andere sleutel (per-sessie i.p.v. statisch).
-- **Wire-wrapper rond de ciphertext: `BtAppPayload`.** Na decrypt zit er een
-  magic number `0x19f6b4d`, dan een type/flag-byte, dan pas de eigenlijke
-  payload vanaf byte-offset 0x11. Relevant voor wie de 48-byte writes ooit
-  byte-voor-byte gaat mappen.
-- **Per-device sessie-struct layout** (het "near device" record dat
-  `extDecryptData`/`extEncryptData` opzoeken via de uuid/device-identifier):
-  een RwLock-guard rond offset 0x3f8, een "sessie geïnitialiseerd"-vlag op
-  offset 0x400, en de 32-byte sleutel zelf direct erna (~0x408). Bruikbare
-  aanknopingspunten mocht iemand ooit met een debugger/dynamische aanpak
-  (i.p.v. de doodgelopen offline-emulatie) verder gaan.
-- **Valse vlag uitgesloten:** de constante `0x736f6d6570736575` in de
-  hashmap-lookup-code is SipHash's bekende init-string ("somepseu...", uit
-  "somepseudorandomlygeneratedbytes") — dat is Rust's standaard
-  `HashMap`-hasher voor de "near devices"-lookup, geen onderdeel van de
-  encryptie zelf. Scheelt tijd voor wie deze functie tegenkomt en denkt een
-  tweede cipher gevonden te hebben.
+**Native memory-offsets, Frida-hook-details en de volledige technische
+bevindingen staan bewust NIET hier** (zelfde reden als de rest van `tools/`:
+niet gepubliceerde RE-details) — zie het lokale, gitignored
+`docs/crypto-status.md` voor de volledige stand van zaken en het concrete
+vervolgplan (native-niveau Frida-hooking als volgende stap).
 
 ## ⛔ KERNBEPERKING — commando's sturen (2026-07-03)
 - **De grill komt NOOIT op internet — dat is het hele idee.** Dit is een
@@ -123,6 +111,34 @@ opgelost en meegeleverd als pure Python. Openstaand:
 2. Advertisement-veldsemantiek verder bevestigen tegen live cook-sessies
    (zie `docs/crypto-status.md`).
 
+## Leespad bevestigd via macOS interne Bluetooth-adapter (22 aug 2026)
+Los van HA: standalone script (`tools/scan_read_test.py`, niet gecommit)
+gebruikt `bleak` op de interne Bluetooth-adapter van een Mac (macOS 26.6.2)
+om te scannen, en importeert de integratie's eigen `crypto.py`/
+`advert_decode.py`/`advert.py` rechtstreeks (die zijn HA-onafhankelijk).
+Bevestigd tegen een levende cook-sessie (Dehydrate, oven 93°C/doel 40°C,
+aftellende timer) — decode klopt end-to-end, los van HA.
+
+Twee macOS/CoreBluetooth-eigenaardigheden die het kostte om dit werkend te
+krijgen (niet HA/Linux-specifiek, dus relevant voor toekomstig macOS-dev-werk):
+- **Bluetooth-toegang is een aparte macOS-permissie per app**, los van de
+  systeem-Bluetooth-toggle. `bleak` faalde eerst met de misleidende
+  foutmelding `"Bluetooth device is turned off"` terwijl BT gewoon aanstond
+  — dat is CoreBluetooth's generieke fout voor ontbrekende TCC-permissie.
+  Opgelost via Systeeminstellingen → Privacy & Beveiliging → Bluetooth →
+  (de app die het proces start, bv. VS Code) aanzetten.
+- **macOS/CoreBluetooth geeft nooit het echte BLE MAC-adres aan apps**
+  (privacy-feature) — `device.address` is een per-app gegenereerde UUID, dus
+  filteren op het MAC-adres uit dit document (`0C:E5:A3:19:80:52`) werkt hier
+  nooit. Matchen moet op `local_name` (`NCEU*`) of manufacturer-data
+  company id (0x0C4F/3151).
+- **Geen company-ID-collision op dit macOS-CoreBluetooth-scanpad**: de
+  `manufacturer_data`-dict gaf hier gewoon alle 43 bytes (beide AD-structs)
+  in één entry, zonder dat het `raw`-AD-struct-pad nodig was. Staat haaks op
+  de HA/BlueZ-situatie hierboven (sectie "Huidige prioriteit", punt 1) waar
+  het `raw`-pad wél verplicht is — die collision is dus specifiek een
+  BlueZ/Linux-ding, geen universeel CoreBluetooth-probleem.
+
 ## GrillState structuur (bevestigd via Android logcat)
 ```python
 state: "Idle" | "Preheating" | "Cooking" | "CookComplete" | "Error" | "powered OFF"
@@ -148,9 +164,13 @@ connectedToBluetooth / connectedToInternet / error
   - `control.py` raist `ControlNotReady` tot de crypto er is; setten faalt dus
     nu netjes met een duidelijke HA-melding (geen crash, geen valse belofte).
   - Zodra `gatt_crypto` (pure Python) landt, hoeft alleen `control.py` het echte
-    connect→handshake→encrypt→write-pad te krijgen. Zie `docs/send-commands-plan.md`.
-- Nog NIET aangemaakt (pas zinvol ná de crypto): `select.py` (cook mode),
-  `switch.py`/`button.py` (power/start-stop), `time.py` (timer).
+    connect→handshake→encrypt→write-pad te krijgen.
+  - **Update 2026-08-22:** `switch.py` (`switch.ninja_woodfire_connect`) is
+    inmiddels wél toegevoegd, door een andere bijdrage — een aan/uit-toggle
+    voor connectie-tracking (scan aan/uit), geen GATT-write-commando. Staat
+    los van de hierboven genoemde control-laag/crypto-afhankelijkheid.
+- Nog NIET aangemaakt (pas zinvol ná de GATT-write-crypto): `select.py`
+  (cook mode), `button.py` (power/start-stop), `time.py` (timer).
 - `commands.py`, `grillcore_native.py`, de map `lib/`: blijven verwijderd
   (waren voor een oude GATT-connect-aanpak). Niet opnieuw aanmaken.
 
