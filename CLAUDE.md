@@ -52,6 +52,38 @@ Geen cloud, geen Ninja account. GitHub: https://github.com/PlukZelf/ha-ninja-woo
 - Native library `libgrillcore_android.so` (Rust ARM64) is alleen nog een
   RE-oracle in lokale (niet-gecommitte) tooling, nooit gedistribueerd.
 
+### Aanvulling GATT-kanaal-structuur (22 aug 2026, losse sessie, Ghidra static-only)
+Andere sessie, geen live device — puur statische Ghidra-disassembly van de
+`.so` (rechtstreeks via adb van een geïnstalleerde app getrokken, dus een
+andere buildversie dan eerdere sessies). Loste de async-runtime-blokkade
+hierboven NIET op (die kwam pas na deze sessie in beeld), maar vond wel
+structurele details van het GATT-pad die nog niet elders stonden. Scripts/
+volledige decompile-dumps zijn niet bewaard (zelfde reden als de rest van
+`tools/`: lokale RE-artefacten, niet gecommit) — dit zijn de bevindingen die
+de moeite waard blijven:
+
+- **AES-256-CBC specifiek voor het GATT-kanaal bevestigd** (niet alleen het
+  advertisement-kanaal): de cipher-kernfunctie valideert een sleutel van
+  exact 32 bytes en een IV van exact 16 bytes vóór de fixslice64-ronden
+  starten. Zelfde RustCrypto-implementatie als het advertisement-kanaal,
+  andere sleutel (per-sessie i.p.v. statisch).
+- **Wire-wrapper rond de ciphertext: `BtAppPayload`.** Na decrypt zit er een
+  magic number `0x19f6b4d`, dan een type/flag-byte, dan pas de eigenlijke
+  payload vanaf byte-offset 0x11. Relevant voor wie de 48-byte writes ooit
+  byte-voor-byte gaat mappen.
+- **Per-device sessie-struct layout** (het "near device" record dat
+  `extDecryptData`/`extEncryptData` opzoeken via de uuid/device-identifier):
+  een RwLock-guard rond offset 0x3f8, een "sessie geïnitialiseerd"-vlag op
+  offset 0x400, en de 32-byte sleutel zelf direct erna (~0x408). Bruikbare
+  aanknopingspunten mocht iemand ooit met een debugger/dynamische aanpak
+  (i.p.v. de doodgelopen offline-emulatie) verder gaan.
+- **Valse vlag uitgesloten:** de constante `0x736f6d6570736575` in de
+  hashmap-lookup-code is SipHash's bekende init-string ("somepseu...", uit
+  "somepseudorandomlygeneratedbytes") — dat is Rust's standaard
+  `HashMap`-hasher voor de "near devices"-lookup, geen onderdeel van de
+  encryptie zelf. Scheelt tijd voor wie deze functie tegenkomt en denkt een
+  tweede cipher gevonden te hebben.
+
 ## ⛔ KERNBEPERKING — commando's sturen (2026-07-03)
 - **De grill komt NOOIT op internet — dat is het hele idee.** Dit is een
   harde ontwerp-eis van de gebruiker, niet onderhandelbaar.
