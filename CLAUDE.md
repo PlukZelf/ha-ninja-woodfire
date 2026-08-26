@@ -32,6 +32,18 @@ Geen cloud, geen Ninja account. GitHub: https://github.com/PlukZelf/ha-ninja-woo
   volledig gereverse-engineerd en byte-voor-byte geverifieerd tegen de `.so`.
   Pure-Python port draait in de integratie (`custom_components/ninja_woodfire/crypto.py`)
   — geen `.so` of emulator nodig bij eindgebruikers.
+- **GATT-kanaal, ENCRYPT-richting (app→device): volledig offline afgeleid
+  (2026-08-26, avond).** De sleutel/IV die de app gebruikt om schrijven
+  naar de grill te versleutelen is GEEN per-sessie-toeval — het is een
+  deterministische functie van het device-MAC-adres, bevestigd met twee
+  onafhankelijke live captures (zelfde berekening, twee losse sessies,
+  byte-voor-byte identieke sleutel/IV). Volledig offline te berekenen in
+  Python, geen telefoon/Frida meer nodig voor deze richting. Dit lost de
+  ENCRYPT-kant van de KERNBEPERKING hieronder principieel op. Nog open:
+  de DECRYPT-richting (device→app) gebruikt een aparte sleutel, afleiding
+  nog niet gevonden, en het daadwerkelijke commando-plaintext-wireformat
+  is nog niet gereverse-engineerd. Volledige technische details in het
+  lokale, gitignored `docs/crypto-status.md`.
 - **GATT-kanaal: sessiesleutel-EXTRACTIEMETHODE bewezen werkend (2026-08-26),
   RE actief in uitvoering sinds 2026-07-03.** Per-sessie key via
   challenge-response, alleen in-memory, niet direct offline af te leiden —
