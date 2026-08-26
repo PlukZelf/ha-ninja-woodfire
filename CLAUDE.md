@@ -32,6 +32,15 @@ Geen cloud, geen Ninja account. GitHub: https://github.com/PlukZelf/ha-ninja-woo
   volledig gereverse-engineerd en byte-voor-byte geverifieerd tegen de `.so`.
   Pure-Python port draait in de integratie (`custom_components/ninja_woodfire/crypto.py`)
   — geen `.so` of emulator nodig bij eindgebruikers.
+- **GATT-kanaal, sleutelmaterialen beide richtingen offline afgeleid
+  (2026-08-26, late sessie).** App→device gebruikt `kdf(mac_raw)[4]` en
+  device→app gebruikt `kdf(mac_raw)[3]`; beide key/IV-paren zijn live
+  byte-voor-byte tegen de native cipher-aanroepen bevestigd. Een
+  temperatuurwijziging in de officiële app bereikte een offline grill via
+  lokaal BLE nadat de app eerst online was opgestart. Nog open: de native
+  device→app-decrypt-primitive is niet byte-identiek naar Python geport en
+  het plaintext-wireformat van uitgaande BLE-commando's is onbekend. De
+  volledige lokale RE-notities blijven gitignored.
 - **GATT-kanaal, ENCRYPT-richting (app→device): volledig offline afgeleid
   (2026-08-26, avond).** De sleutel/IV die de app gebruikt om schrijven
   naar de grill te versleutelen is GEEN per-sessie-toeval — het is een
@@ -142,9 +151,9 @@ volledig-offline aanpak).
   eeuwig in de cloud staan. HA-internet helpt niet; de kapotte schakel is
   cloud→grill, die het internet van de *grill* vereist.
 - **Gevolg:** het enige kanaal dat een offline grill bereikt is lokaal BLE
-  = het GATT-write-pad, waarvan de per-sessie-encryptie niet offline af te
-  leiden is (async-runtime, zie `docs/crypto-status.md`). Lokaal commando's
-  sturen is dus geblokkeerd op precies het moeilijke stuk.
+  = het GATT-write-pad. De MAC-afgeleide keymaterialen zijn nu bekend, maar
+  lokaal commando's sturen blijft geblokkeerd op het onbekende plaintext-
+  wireformat en de nog niet volledig geporteerde device→app-decryptie.
 - Stand van zaken: **read-only monitoring = opgelost/lokaal/shipped.**
   Commando's sturen = geen werkende route voor een air-gapped grill.
   Cloud-control blijft als optionele feature voor gebruikers die hun grill
