@@ -32,11 +32,21 @@ Geen cloud, geen Ninja account. GitHub: https://github.com/PlukZelf/ha-ninja-woo
   volledig gereverse-engineerd en byte-voor-byte geverifieerd tegen de `.so`.
   Pure-Python port draait in de integratie (`custom_components/ninja_woodfire/crypto.py`)
   — geen `.so` of emulator nodig bij eindgebruikers.
-- **GATT-kanaal: nog onopgelost, RE actief in uitvoering (sinds 2026-07-03).**
-  Per-sessie key via challenge-response, alleen in-memory, niet direct
-  offline af te leiden. Nodig om commando's te STUREN; niet nodig voor
-  read-only monitoring. Drie fases (zie het lokale, gitignored
-  `docs/crypto-status.md` voor de volledige technische details):
+- **GATT-kanaal: sessiesleutel-EXTRACTIEMETHODE bewezen werkend (2026-08-26),
+  RE actief in uitvoering sinds 2026-07-03.** Per-sessie key via
+  challenge-response, alleen in-memory, niet direct offline af te leiden —
+  maar op 26 aug 2026 is een live sleutel daadwerkelijk gevangen (via
+  Ghidra-decompilatie + een precies-geplaatste Frida-hook op de
+  cipher-aanroep) en cryptografisch gevalideerd: het decrypten van een
+  echt waargenomen GATT-schrijfbericht met de gevangen sleutel/IV
+  reproduceerde het live gevangen plaintext exact. Dit is **de methode**,
+  geen herbruikbare vaste sleutel — de sleutel is per-BLE-sessie. Nog
+  open: dezelfde extractie toepassen op het moment van een écht commando
+  (nog nooit gezien over BLE — temp-wijzigingen gaan tot nu toe altijd via
+  de cloud, zie hieronder), of de sleutelafleiding zelf doorgronden voor
+  een volledig-offline aanpak. Volledige technische details (adressen,
+  hook-code, validatiebewijs) in het lokale, gitignored
+  `docs/crypto-status.md`. Vier fases doorlopen zover:
   - Fase 1 (wire protocol): **klaar** — handshake-framing bevestigd via
     live btsnoop-capture (CCCD-write → 20-byte challenge → 48-byte writes).
   - Fase 3 (offline emulator-replay): **UITGESLOTEN (doodlopend)** — het
@@ -54,23 +64,60 @@ Geen cloud, geen Ninja account. GitHub: https://github.com/PlukZelf/ha-ninja-woo
     BLE dus wél, minstens voor bepaalde acties tijdens een actieve cook.
     De sleutel/het commando zelf zijn nog niet ontcijferd — zie
     `docs/crypto-status.md` voor de volledige stand van het live onderzoek.
+  - Fase 4 (Ghidra-gestuurde sleutelextractie): **gelukt (26 aug 2026).**
+    Headless Ghidra-decompilatie van de cipher-kernfunctie legde de exacte
+    aanroepconventie en sleutelbron bloot; een Frida-hook op de precieze
+    call-site-instructie ving een live sessiesleutel + IV, cryptografisch
+    bevestigd tegen echt waargenomen GATT-verkeer. Zie `docs/crypto-status.md`.
 - Native library `libgrillcore_android.so` (Rust ARM64) is alleen nog een
   RE-oracle in lokale (niet-gecommitte) tooling, nooit gedistribueerd.
 
 ### Aanvulling GATT-kanaal-structuur en live Frida-onderzoek
-Twee losse RE-sessies (22 aug 2026: een static-only Ghidra-pass, en een
-avondsessie met live Frida-instrumentatie op een niet-geroote telefoon)
-vonden structurele details van het GATT-pad (wire-wrapper-formaat,
-per-device sessie-struct-offsets) en deden een grondig live onderzoek naar
-waar de app de uitgaande GATT-write triggert — zonder een vindbare
-Kotlin/Java-niveau-trigger. Beide sessies bevestigden ook dat het
+Vier losse RE-sessies (22 aug 2026: een static-only Ghidra-pass en een
+avondsessie met live Frida-instrumentatie op een niet-geroote telefoon;
+23 aug 2026: native-niveau Frida-hooking; 26 aug 2026: Ghidra-headless-
+decompilatie + sleutelextractie) vonden structurele details van het
+GATT-pad en deden grondig live onderzoek naar waar de app de uitgaande
+GATT-write triggert. Alle sessies bevestigden ook dat het
 async-runtime-probleem hierboven (Fase 3) blijft staan.
+
+**23 aug 2026 (native-niveau):** de interne encrypt/decrypt-kernfuncties
+in `libgrillcore_android.so` zijn gevonden (zonder Ghidra-project, via
+disassemblage van de JNI-geëxporteerde wrappers) en bevestigd live te
+vuren op elke echte handshake — maar het argument dat hoopvol leek voor de
+sessiesleutel bleek het MAC-adres te bevatten, niet de sleutel zelf.
+Structurele doorbraak: de daadwerkelijke BLE-write loopt via de
+open-source library `react-native-ble-manager`, niet via een eigen
+Kotlin-wrapper — dat verklaart waarom eerdere Kotlin/Java-niveau hooking
+nooit een trigger vond. Een expliciete "temp aangepast"-actie van de
+gebruiker correleerde in 4/4 pogingen deze sessie niet met nieuwe
+BLE-writes (wel met de al-gedocumenteerde cloud/Ayla-call), wat het
+cloud-pad als de daadwerkelijke route voor die actie verder onderbouwt.
+De sessie kende ook herhaalde app-crashes (Frida/ART-JIT-instabiliteit op
+dit toestel, los van de gehookte functies).
+
+**26 aug 2026 (Ghidra + sleutelextractie):** headless Ghidra-decompilatie
+(via het PyGhidra Python-package, niet de GUI) van de cipher-kernfunctie
+legde de exacte aanroepconventie en sleutelbron bloot. Een Frida-hook
+precies op de aanroep-instructie (niet op de gedeelde functie-entry, die
+bleek ook door de TLS/HTTPS-stack van de app gebruikt te worden en
+crashte de app bij die aanpak) ving een live sessiesleutel + IV. Deze zijn
+cryptografisch gevalideerd: het decrypten van een écht waargenomen
+GATT-schrijfbericht met de gevangen sleutel/IV reproduceerde het live
+gevangen plaintext exact. Onafhankelijk bevestigd via systeem-Bluetooth-
+logs (los van de eigen Frida-hooks) dat routinematige statusweergave via
+passief scannen + cloud gaat, geen GATT-connect — GATT-connects gebeuren
+alleen bij specifieke, nog niet volledig begrepen gelegenheden. Een
+temp-wijziging correleerde ook deze sessie nooit met een BLE-commando
+(alleen met de cloud/Ayla-route).
 
 **Native memory-offsets, Frida-hook-details en de volledige technische
 bevindingen staan bewust NIET hier** (zelfde reden als de rest van `tools/`:
 niet gepubliceerde RE-details) — zie het lokale, gitignored
-`docs/crypto-status.md` voor de volledige stand van zaken en het concrete
-vervolgplan (native-niveau Frida-hooking als volgende stap).
+`docs/crypto-status.md` voor de volledige stand van zaken, het
+validatiebewijs, en het concrete vervolgplan (dezelfde extractie toepassen
+op een écht commando, of de sleutelafleiding zelf doorgronden voor een
+volledig-offline aanpak).
 
 ## ⛔ KERNBEPERKING — commando's sturen (2026-07-03)
 - **De grill komt NOOIT op internet — dat is het hele idee.** Dit is een
