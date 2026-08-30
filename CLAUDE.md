@@ -223,7 +223,7 @@ validatiebewijs, en het concrete vervolgplan (dezelfde extractie toepassen
 op een écht commando, of de sleutelafleiding zelf doorgronden voor een
 volledig-offline aanpak).
 
-## ⛔ KERNBEPERKING — commando's sturen (2026-07-03, **wireformat gekraakt 26-08-2026 nacht, MTU-hypothese verworpen + counter-keten ontdekt 29-08-2026, sessie/replay-bescherming nog open**)
+## ⛔ KERNBEPERKING — commando's sturen (2026-07-03, **DEFINITIEVE CONCLUSIE 30-08-2026 via live Frida-17 dual-capture: write1/write2 dragen app-interne sessie-staat (per-app-run sessie-ID + doorlopende counters) die de grill valideert en die NIET afleidbaar is uit iets waarneembaars (broadcast/MAC/KDF); vermoedelijk vastgelegd bij de initiële pairing. → volledig-offline commando's (HA standalone) is vrijwel zeker ONMOGELIJK. Read-only blijft compleet/geshipped; enige controle-route = Frida-bridge (telefoon+app in de loop)**)
 - **De grill komt NOOIT op internet — dat is het hele idee.** Dit is een
   harde ontwerp-eis van de gebruiker, niet onderhandelbaar.
 - Oorspronkelijk (2026-07-03) live getraced: de officiële app stuurt
@@ -334,20 +334,54 @@ volledig-offline aanpak).
   write1→write2-gap teruggebracht naar 200ms kreeg nette GATT-ACKs maar
   werd **ook genegeerd** (`oven_desired_temp` bleef op 50 staan). Timing
   binnen een venster van enkele seconden is dus ook uitgesloten.
+- **9-byte-staart / challenge-hypothese ONTKRACHT (29 aug 2026, nacht, offline
+  Ghidra + grondwaarheid).** De laatste applicatielaag-hypothese — dat de
+  ~9-byte staart van de identiteits-broadcast een challenge is waar write1 op
+  moet antwoorden — is verworpen: de bewezen-werkende write1-plaintext is
+  volledig verklaard (random nonce + magic + counter=0 + per-cyclus ciphermode
+  + `bt_data_type=16` + **nul-payload** + random padding), de staart komt er
+  nergens in voor, en write1's AES-sleutel/IV zijn MAC- (niet challenge-)
+  afgeleid. Ghidra-bijvangst: de parser die als "challenge-parser" gold
+  (`FUN_0022f11c`) is in werkelijkheid de **advertisement-decoder** (dispatcher
+  `FUN_003aa168` ← JNI `extProcessBTData` = scan-result-handler); de 64-byte
+  GATT-broadcast gaat via `extDecryptData` naar de JS-laag en wordt door geen
+  enkele native functie in het send-pad geconsumeerd. Reproduceerbaar:
+  `tools/analyze_challenge_tail.py`; details `tools/dispatcher_output.txt` +
+  `docs/crypto-status.md`.
 - Stand van zaken: **read-only monitoring = opgelost/lokaal/shipped.**
   **Commando's sturen: het cryptografische wireformat is volledig gekraakt
   en veld-voor-veld bevestigd** (sleutelmateriaal, wire-envelope, het
   exacte commandoformaat inclusief temp-veld). **Grondig uitgesloten als
-  blokkerende factor: MTU, counter/ciphermode, én timing** — alles binnen
-  de 48-byte plaintext-laag en de directe verzendtiming is nu getest en
-  verworpen. De sterkste overgebleven hypothese is **BLE-link-layer/
-  pairing-identiteit** (iets buiten de applicatielaag-crypto, specifiek
-  voor de telefoon versus elke andere central) — dit vergt een wezenlijk
-  andere onderzoeksaanpak (bv. `btmon`/`hcidump`-vergelijking) dan de
-  snelle crypto/wireformat-experimenten tot nu toe. `gatt_crypto.py`
-  bestaat nog niet, `control.py` raist nog steeds `ControlNotReady`.
-  Cloud-control blijft als optionele feature voor gebruikers die hun grill
-  wél op WiFi zetten.
+  blokkerende factor: MTU, counter/ciphermode, timing, de 9-byte-staart/
+  challenge, ÉN het GATT write-type** — de hele 48-byte plaintext-laag, de
+  encryptie, de verzendtiming, de "challenge" en het write-type zijn nu
+  getest en verworpen. **Write-type offline beslist (30 aug 2026):** de
+  Hermes-JS-bundle gedecompileerd (`hermes-dec`) toont dat de app-commando-
+  verzender `sendBTCommand` `SNBleManager.write(..., withoutResponse=false)`
+  aanroept — dus **mét response**, exact zoals al onze `response=True`-tests.
+  Diezelfde decompilatie bevestigt: geen `createBond`/pairing en geen
+  verborgen "registreer central"-stap in de connect-flow (`connect`→
+  `retrieveServices`→`requestMTU`→notify→`write`). **Daarmee zijn de hele
+  applicatielaag én de JS-BLE-laag uitgeput.**
+- **DEFINITIEVE CONCLUSIE (30 aug 2026, live Frida-17 dual-capture — zie
+  `docs/crypto-status.md`):** een werkende dual-capture (native rauwe-JNI +
+  Java via `frida-compile`/`frida-java-bridge`) ving complete commando-cycli
+  byte-voor-byte (write1/write2 + broadcasts + fysieke GATT-writes). Ontleding
+  van meerdere cycli: **write1 (auth) is challenge-onafhankelijk; de counter en
+  "ciphermode" zijn app-interne sessie-staat** — het ciphermode-veld bevat een
+  **per-app-run sessie-ID** (bytes 14-15, constant binnen een app-run, anders
+  na elke app-herstart) plus per-bericht counters. **Deze staat komt NIET uit
+  de broadcast, de MAC of de KDF** (meermaals getest, geen match), en onze
+  eigen/hergebruikte waarden werden live geweigerd. **Dus: de grill valideert
+  sessie-staat die alleen de app (of een live Frida-hook) kent — volledig-
+  offline commando's precomputen is vrijwel zeker onmogelijk.** Sterk vermoeden
+  (gebruiker + data): die sessie-staat/het valideringsgeheim is vastgelegd bij
+  de initiële pairing/WiFi-onboarding, wat het zonder dat geheim onhaalbaar
+  maakt. **Enige controle-route: een Frida-bridge** (telefoon met de app +
+  Frida bij de grill, die HA→grill brugt door de gewenste temp in de app's
+  eigen geldige commando te injecteren). `gatt_crypto.py` bestaat niet en wordt
+  niet zinvol; `control.py` raist terecht `ControlNotReady`. Cloud-control
+  blijft optioneel voor wie de grill wél op WiFi zet.
 
 ## Huidige prioriteit
 De integratie is herschreven naar **passief BLE advertisement scannen**
