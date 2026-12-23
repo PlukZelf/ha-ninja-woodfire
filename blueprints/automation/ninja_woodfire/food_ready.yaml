@@ -1,42 +1,27 @@
 blueprint:
   name: Ninja Woodfire – food ready
   description: >-
-    Sends a notification when the cook timer has run out. Optionally also when
-    probe 1 reaches its target temperature.
+    Sends a notification when the cook timer runs out. Optionally also when
+    probe 1 reaches its target temperature. Stopping a cook yourself does not
+    send a notification.
   domain: automation
   source_url: https://github.com/PlukZelf/ha-ninja-woodfire/blob/main/blueprints/automation/ninja_woodfire/food_ready.yaml
   input:
-    time_remaining_sensor:
-      name: Time Remaining sensor
-      description: For example sensor.ninja_woodfire_time_remaining.
+    grill:
+      name: Grill
+      description: Your Ninja Woodfire grill.
       selector:
-        entity:
+        device:
           filter:
             integration: ninja_woodfire
-            domain: sensor
     use_probe:
       name: Also notify when probe 1 reaches its target
       default: false
       selector:
         boolean:
-    probe_temperature_sensor:
-      name: Probe 1 Temperature sensor (optional)
-      default: ""
-      selector:
-        entity:
-          filter:
-            integration: ninja_woodfire
-            domain: sensor
-    probe_target_sensor:
-      name: Probe 1 Target sensor (optional)
-      default: ""
-      selector:
-        entity:
-          filter:
-            integration: ninja_woodfire
-            domain: sensor
     notify_device:
       name: Phone
+      description: Device with the Home Assistant Companion app that receives the notification.
       selector:
         device:
           filter:
@@ -55,34 +40,22 @@ blueprint:
 mode: single
 
 trigger_variables:
+  grill: !input grill
   use_probe: !input use_probe
-  probe_temperature_sensor: !input probe_temperature_sensor
-  probe_target_sensor: !input probe_target_sensor
 
 triggers:
-  # The timer ran out: Time Remaining drops to 0, or goes empty when the grill
-  # ends the cook, right after counting down its last minutes.
-  - trigger: state
-    entity_id: !input time_remaining_sensor
-    id: timer
+  # The last seconds of the cook timer.
   - trigger: template
-    id: probe
     value_template: >-
-      {{ use_probe
-         and states(probe_temperature_sensor) | float(-1000)
-             >= states(probe_target_sensor) | float(1000) }}
-
-conditions:
-  - condition: template
+      {% set ents = expand(device_entities(grill)) %}{% set state = ents | selectattr('domain', 'eq', 'sensor') | selectattr('attributes.device_class', 'eq', 'enum') | map(attribute='state') | first | default('') %}{% set left = ents | selectattr('domain', 'eq', 'sensor') | selectattr('attributes.device_class', 'eq', 'duration') | map(attribute='state') | first | default('') | float(-1) %}
+      {{ state == 'Cooking' and 0 <= left <= 5 }}
+  # Probe 1 reaches its target.
+  - trigger: template
     value_template: >-
-      {% if trigger.id == 'timer' %}
-        {% set before = trigger.from_state.state | float(-1) if trigger.from_state else -1 %}
-        {% set after = trigger.to_state.state if trigger.to_state else 'unknown' %}
-        {{ 0 <= before <= 120
-           and (after in ['unknown', 'unavailable'] or after | float(9999) < 1) }}
-      {% else %}
-        true
-      {% endif %}
+      {% set ents = expand(device_entities(grill)) | selectattr('domain', 'eq', 'sensor') | list %}
+      {% set temp = ents | selectattr('attributes.friendly_name', 'search', 'Probe 1 Temperature$') | map(attribute='state') | first | default('') | float(-1000) %}
+      {% set target = ents | selectattr('attributes.friendly_name', 'search', 'Probe 1 Target$') | map(attribute='state') | first | default('') | float(1000) %}
+      {{ use_probe and temp >= target }}
 
 actions:
   - domain: mobile_app
