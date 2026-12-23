@@ -102,7 +102,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: NinjaWoodfireConfigEntry
     from .coordinator import NinjaWoodfireCoordinator
 
     address: str = entry.data[CONF_ADDRESS]
-    name: str = entry.data.get(CONF_NAME, "Ninja Woodfire")
+    name: str = entry.options.get(CONF_NAME, entry.data.get(CONF_NAME, "Ninja Woodfire"))
     connect_enabled: bool = entry.options.get(CONF_CONNECT_ENABLED, True)
 
     coordinator = NinjaWoodfireCoordinator(
@@ -119,7 +119,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: NinjaWoodfireConfigEntry
     await coordinator.async_start()
     await coordinator.async_config_entry_first_refresh()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     return True
+
+
+async def _async_options_updated(hass: HomeAssistant, entry: NinjaWoodfireConfigEntry) -> None:
+    """Reload after a rename; the Connect switch also stores an option but needs no reload."""
+    new_name = entry.options.get(CONF_NAME, entry.data.get(CONF_NAME, "Ninja Woodfire"))
+    if new_name != entry.runtime_data.device_name:
+        await hass.config_entries.async_reload(entry.entry_id)
 
 
 def _remove_obsolete_entities(hass: HomeAssistant, entry: ConfigEntry, address: str) -> None:

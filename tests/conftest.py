@@ -1,0 +1,121 @@
+"""Shared helpers: a simulated grill for Home Assistant integration tests."""
+
+from __future__ import annotations
+
+from collections.abc import Generator
+from dataclasses import dataclass, field
+from unittest.mock import AsyncMock, patch
+
+import pytest
+from Crypto.Cipher import AES
+
+from custom_components.ninja_woodfire.advert_decode import (
+    EXTRA_BYTE_WIDTH,
+    FINAL_WIDTH,
+    HEADER_WIDTHS,
+    MAC_WIDTHS,
+    PROBE_WIDTHS,
+)
+from custom_components.ninja_woodfire.crypto import IV_CONST, KEY_CONST
+
+ADDRESS = "AA:BB:CC:DD:EE:FF"
+
+
+# --------------------------------------------------------------- broadcast
+
+
+def _encrypt_block(block: bytes) -> bytes:
+    return AES.new(KEY_CONST, AES.MODE_CBC, iv=IV_CONST).encrypt(block)
+
+
+def encrypt_advert_half(plaintext: bytes) -> bytes:
+    """Inverse of crypto.decode_advert_half (17..31 bytes)."""
+    n = len(plaintext)
+    tail = n - 16
+    window = _encrypt_block(plaintext[tail:])
+    out0 = plaintext[:tail] + window[: 16 - tail]
+    return _encrypt_block(out0) + window[16 - tail :]
+
+
+def _pack(values: list[tuple[int, int]]) -> bytes:
+    """LSB-first bit packing, the inverse of advert_decode.read_bits."""
+    bits = 0
+    offset = 0
+    for width, value in values:
+        bits |= (value & ((1 << width) - 1)) << offset
+        offset += width
+    return bits.to_bytes(43, "little")
+
+
+@dataclass
+class GrillBroadcast:
+    """Fields of one grill broadcast, by meaning."""
+
+    mode: int = 0                 # header[3]
+    phase: int = 0                # header[4]: 3 preheating, 4 at temp / cooking
+    lid_open: bool = False        # header[10]
+    time_left_s: int = 0          # header[13]
+    grill_temp_f: int = 70        # header[14]
+    probe1_temp: int = 0          # header[15]
+    add_food: bool = False        # header[17]
+    time_set_s: int = 0           # header[18]
+    target_c: int = 0             # header[19]
+    probe1: dict = field(default_factory=dict)  # plugged, active, target
+    probe2: dict = field(default_factory=dict)
+
+    def plaintext(self) -> bytes:
+        header = [0] * len(HEADER_WIDTHS)
+        header[3] = self.mode
+        header[4] = self.phase
+        header[10] = int(self.lid_open)
+        header[13] = self.time_left_s
+        header[14] = self.grill_temp_f
+        header[15] = self.probe1_temp
+        header[17] = int(self.add_food)
+        header[18] = self.time_set_s
+        header[19] = self.target_c
+        values = list(zip(HEADER_WIDTHS, header))
+        values += [(w, b) for w, b in zip(MAC_WIDTHS, bytes.fromhex(ADDRESS.replace(":", "")))]
+        values.append((EXTRA_BYTE_WIDTH, 0))
+        for probe in (self.probe1, self.probe2):
+            block = [0] * len(PROBE_WIDTHS)
+            block[1] = int(probe.get("plugged", False))
+            block[2] = int(probe.get("active", False))
+            block[7] = probe.get("target", 0)
+            values += list(zip(PROBE_WIDTHS, block))
+        values.append((FINAL_WIDTH, 0))
+        return _pack(values)
+
+    def halves(self) -> tuple[bytes, bytes]:
+        plain = self.plaintext()
+        return encrypt_advert_half(plain[:20]), encrypt_advert_half(plain[20:])
+
+
+# --------------------------------------------------------------- fixtures
+
+
+@pytest.fixture(autouse=True)
+def auto_enable_custom_integrations(request) -> None:
+    """Enable custom integrations for tests that use Home Assistant."""
+    if "hass" in request.fixturenames:
+        request.getfixturevalue("enable_custom_integrations")
+
+
+@pytest.fixture
+def mock_commands() -> Generator[AsyncMock]:
+    """Record Bluetooth commands instead of connecting to a grill."""
+    with patch(
+        "custom_components.ninja_woodfire.control.NinjaWoodfireControl._run_command_cycle",
+        new_callable=AsyncMock,
+    ) as cycle:
+        yield cycle
+
+
+@pytest.fixture
+def no_scanner() -> Generator[None]:
+    """Skip registering the real Bluetooth advertisement callback."""
+    with (
+        patch("custom_components.ninja_woodfire.bluetooth.NinjaWoodfireScanner.start"),
+        patch("custom_components.ninja_woodfire.bluetooth.NinjaWoodfireScanner.stop"),
+    ):
+        yield

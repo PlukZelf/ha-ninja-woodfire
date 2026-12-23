@@ -25,7 +25,26 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip --quiet
-          pip install homeassistant pycryptodome pytest pytest-asyncio --quiet
+          # Home Assistant with its test harness, plus the integration's own requirement.
+          pip install pytest-homeassistant-custom-component pycryptodome --quiet
+          # Requirements of the Home Assistant integrations this one depends on
+          # (bluetooth and what it needs), read from their manifests.
+          python - <<'PY' > dep-requirements.txt
+          import json, pathlib, homeassistant.components as c
+          base = pathlib.Path(c.__file__).parent
+          todo, seen, reqs = ["bluetooth"], set(), set()
+          while todo:
+              d = todo.pop()
+              if d in seen or not (base / d / "manifest.json").exists():
+                  continue
+              seen.add(d)
+              m = json.loads((base / d / "manifest.json").read_text())
+              reqs.update(m.get("requirements", []))
+              todo += m.get("dependencies", [])
+          print("\n".join(sorted(reqs)))
+          PY
+          cat dep-requirements.txt
+          pip install -r dep-requirements.txt --quiet
 
       - name: Validate manifest
         run: |
@@ -63,4 +82,4 @@ jobs:
           "
 
       - name: Run tests
-        run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest tests/ -vv -ra
+        run: python -m pytest tests/ -vv -ra

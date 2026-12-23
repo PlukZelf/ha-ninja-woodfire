@@ -1,0 +1,448 @@
+"""Home Assistant integration tests with a simulated grill.
+
+The grill is simulated by feeding real encrypted broadcasts to the integration
+and recording the Bluetooth commands instead of sending them.
+"""
+
+from __future__ import annotations
+
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import pytest
+import voluptuous as vol
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.ninja_woodfire.const import DOMAIN, STOP_MODE
+from custom_components.ninja_woodfire.diagnostics import async_get_config_entry_diagnostics
+
+from .conftest import ADDRESS, GrillBroadcast
+
+pytestmark = pytest.mark.usefixtures("no_scanner")
+
+IDLE = GrillBroadcast()
+PREHEATING = GrillBroadcast(mode=1, phase=3, time_left_s=1800, time_set_s=1800, target_c=204, grill_temp_f=250)
+ADD_FOOD = GrillBroadcast(mode=1, phase=4, add_food=True, time_left_s=1800, time_set_s=1800, target_c=204, grill_temp_f=400)
+COOKING = GrillBroadcast(mode=1, phase=4, time_left_s=1500, time_set_s=1800, target_c=204, grill_temp_f=400)
+
+ENTITY_KEYS = {
+    "sensor": ["state", "oven_current_temp", "time_left", "probe1_temp", "probe1_target", "probe2_target"],
+    "binary_sensor": ["connected", "lid_open", "probe1_plugged", "probe2_plugged"],
+    "number": ["set_target_temp", "cook_time"],
+    "select": ["cook_mode_select"],
+    "switch": ["woodfire", "connect_enabled"],
+    "button": ["start_cook", "stop_cook"],
+}
+
+
+# --------------------------------------------------------------- helpers
+
+
+async def setup_grill(hass: HomeAssistant, options: dict | None = None) -> MockConfigEntry:
+    # The Bluetooth integration needs real adapters; mark it as loaded instead.
+    hass.config.components.add("bluetooth")
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=ADDRESS,
+        title="Ninja Woodfire",
+        data={"address": ADDRESS, "name": "Ninja Woodfire"},
+        options=options or {},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def broadcast(hass: HomeAssistant, entry: MockConfigEntry, grill: GrillBroadcast) -> None:
+    """Deliver a broadcast through the real advertisement handler."""
+    half1, half2 = grill.halves()
+    raw = b""
+    for half in (half1, half2):
+        payload = (0x0C4F).to_bytes(2, "little") + half
+        raw += bytes([len(payload) + 1, 0xFF]) + payload
+    info = SimpleNamespace(raw=raw, manufacturer_data={})
+    entry.runtime_data._scanner._handle_advert(info, None)
+    await hass.async_block_till_done()
+
+
+def eid(hass: HomeAssistant, domain: str, key: str) -> str:
+    entity_id = er.async_get(hass).async_get_entity_id(domain, DOMAIN, f"{ADDRESS}_{key}")
+    assert entity_id, f"{domain} {key} not registered"
+    return entity_id
+
+
+def state(hass: HomeAssistant, domain: str, key: str) -> str:
+    return hass.states.get(eid(hass, domain, key)).state
+
+
+def sent(mock_commands) -> list[tuple]:
+    """(mode, temp, seconds, woodfire) of every command sent."""
+    return [call.args[1:] for call in mock_commands.await_args_list]
+
+
+async def call(hass: HomeAssistant, domain: str, service: str, entity_id: str, **data) -> None:
+    await hass.services.async_call(domain, service, {"entity_id": entity_id, **data}, blocking=True)
+
+
+# --------------------------------------------------------------- config flow
+
+
+def discovery(name: str = "NCEUaabbccddeeff", uuids: list[str] | None = None):
+    return SimpleNamespace(
+        address=ADDRESS,
+        name=name,
+        service_uuids=uuids if uuids is not None else ["0000fcbb-0000-1000-8000-00805f9b34fb"],
+        manufacturer_data={},
+    )
+
+
+async def test_bluetooth_discovery_creates_entry(hass: HomeAssistant) -> None:
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "bluetooth"}, data=discovery()
+    )
+    assert result["type"] == "form" and result["step_id"] == "bluetooth_confirm"
+    with patch("custom_components.ninja_woodfire.async_setup_entry", return_value=True):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["type"] == "create_entry"
+    assert result["data"]["address"] == ADDRESS
+
+
+async def test_discovery_of_other_device_is_ignored(hass: HomeAssistant) -> None:
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "bluetooth"}, data=discovery(name="SomethingElse", uuids=[])
+    )
+    assert result["type"] == "abort" and result["reason"] == "not_ninja_device"
+
+
+async def test_discovery_of_configured_grill_aborts(hass: HomeAssistant) -> None:
+    MockConfigEntry(domain=DOMAIN, unique_id=ADDRESS, data={"address": ADDRESS}).add_to_hass(hass)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": "bluetooth"}, data=discovery()
+    )
+    assert result["type"] == "abort" and result["reason"] == "already_configured"
+
+
+async def test_manual_address_entry(hass: HomeAssistant) -> None:
+    with patch(
+        "custom_components.ninja_woodfire.config_flow.async_discovered_service_info",
+        return_value=[],
+    ):
+        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+        assert result["type"] == "form" and result["step_id"] == "user"
+        with patch("custom_components.ninja_woodfire.async_setup_entry", return_value=True):
+            result = await hass.config_entries.flow.async_configure(
+                result["flow_id"], {"address": ADDRESS, "name": "Backyard grill"}
+            )
+    assert result["type"] == "create_entry"
+    assert result["title"] == "Backyard grill"
+
+
+async def test_rename_keeps_connect_setting(hass: HomeAssistant, mock_commands) -> None:
+    entry = await setup_grill(hass, options={"connect_enabled": False})
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"name": "Backyard grill"})
+    await hass.async_block_till_done()
+    assert result["type"] == "create_entry"
+    assert entry.options == {"connect_enabled": False, "name": "Backyard grill"}
+    assert entry.title == "Backyard grill"
+    device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, ADDRESS)})
+    assert device.name == "Backyard grill"
+
+
+# --------------------------------------------------------------- setup
+
+
+async def test_setup_creates_all_entities(hass: HomeAssistant, mock_commands) -> None:
+    entry = await setup_grill(hass)
+    assert entry.state is ConfigEntryState.LOADED
+    for domain, keys in ENTITY_KEYS.items():
+        for key in keys:
+            assert hass.states.get(eid(hass, domain, key)) is not None
+    entities = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+    assert len(entities) == sum(len(k) for k in ENTITY_KEYS.values())
+
+
+async def test_obsolete_entities_are_removed(hass: HomeAssistant, mock_commands) -> None:
+    hass.config.components.add("bluetooth")
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=ADDRESS, data={"address": ADDRESS, "name": "Ninja Woodfire"})
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    old = registry.async_get_or_create("sensor", DOMAIN, f"{ADDRESS}_cook_progress", config_entry=entry)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert registry.async_get(old.entity_id) is None
+
+
+async def test_remove_and_add_again(hass: HomeAssistant, mock_commands) -> None:
+    entry = await setup_grill(hass)
+    await broadcast(hass, entry, COOKING)
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.config_entries.async_entries(DOMAIN) == []
+    assert er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id) == []
+
+    again = await setup_grill(hass)
+    await broadcast(hass, again, COOKING)
+    assert state(hass, "sensor", "state") == "Cooking"
+    assert len(er.async_entries_for_config_entry(er.async_get(hass), again.entry_id)) == sum(
+        len(k) for k in ENTITY_KEYS.values()
+    )
+
+
+async def test_unload(hass: HomeAssistant, mock_commands) -> None:
+    entry = await setup_grill(hass)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert entry.state is ConfigEntryState.NOT_LOADED
+
+
+# --------------------------------------------------------------- monitoring
+
+
+async def test_cook_phases(hass: HomeAssistant, mock_commands) -> None:
+    entry = await setup_grill(hass)
+
+    await broadcast(hass, entry, IDLE)
+    assert state(hass, "sensor", "state") == "Idle"
+    assert state(hass, "binary_sensor", "connected") == STATE_ON
+    assert state(hass, "sensor", "time_left") == STATE_UNKNOWN
+
+    await broadcast(hass, entry, PREHEATING)
+    assert state(hass, "sensor", "state") == "Preheating"
+    assert float(state(hass, "sensor", "time_left")) == 1800
+
+    await broadcast(hass, entry, ADD_FOOD)
+    assert state(hass, "sensor", "state") == "Add food"
+
+    await broadcast(hass, entry, GrillBroadcast(**{**COOKING.__dict__, "lid_open": True}))
+    assert state(hass, "binary_sensor", "lid_open") == STATE_ON
+    await broadcast(hass, entry, COOKING)
+    assert state(hass, "sensor", "state") == "Cooking"
+    assert state(hass, "binary_sensor", "lid_open") == STATE_OFF
+    assert float(state(hass, "sensor", "time_left")) == 1500
+    assert state(hass, "select", "cook_mode_select") == "Grill"
+    assert float(state(hass, "number", "set_target_temp")) == 204
+    assert float(state(hass, "number", "cook_time")) == 30
+
+
+async def test_grill_temperature_is_converted_from_fahrenheit(hass: HomeAssistant, mock_commands) -> None:
+    entry = await setup_grill(hass)
+    await broadcast(hass, entry, COOKING)  # 400 °F
+    temp = hass.states.get(eid(hass, "sensor", "oven_current_temp"))
+    assert temp.attributes["unit_of_measurement"] == "°C"
+    assert float(temp.state) == pytest.approx(204.4, abs=0.5)
+
+
+async def test_probes(hass: HomeAssistant, mock_commands) -> None:
+    entry = await setup_grill(hass)
+    await broadcast(hass, entry, GrillBroadcast(
+        **{**COOKING.__dict__, "probe1_temp": 45,
+           "probe1": {"plugged": True, "active": True, "target": 63},
+           "probe2": {"plugged": True, "active": False}}
+    ))
+    assert state(hass, "binary_sensor", "probe1_plugged") == STATE_ON
+    assert state(hass, "binary_sensor", "probe2_plugged") == STATE_ON
+    assert float(state(hass, "sensor", "probe1_temp")) == 45
+    assert float(state(hass, "sensor", "probe1_target")) == 63
+    assert state(hass, "sensor", "probe2_target") == STATE_UNKNOWN
+
+
+async def test_grill_out_of_range_shows_off(hass: HomeAssistant, mock_commands) -> None:
+    entry = await setup_grill(hass)
+    await broadcast(hass, entry, COOKING)
+    coordinator = entry.runtime_data
+    coordinator._last_seen_monotonic -= 1000
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert state(hass, "sensor", "state") == "Off"
+    assert state(hass, "binary_sensor", "connected") == STATE_OFF
+    assert state(hass, "button", "start_cook") == STATE_UNAVAILABLE
+
+
+async def test_connect_switch(hass: HomeAssistant, mock_commands) -> None:
+    entry = await setup_grill(hass)
+    await broadcast(hass, entry, COOKING)
+    await call(hass, "switch", "turn_off", eid(hass, "switch", "connect_enabled"))
+    await hass.async_block_till_done()
+    assert entry.options["connect_enabled"] is False
+    assert state(hass, "sensor", "state") == "Off"
+    assert state(hass, "binary_sensor", "connected") == STATE_OFF
+    assert state(hass, "number", "set_target_temp") == STATE_UNAVAILABLE
+    # Broadcasts are ignored while off.
+    await broadcast(hass, entry, IDLE)
+    assert state(hass, "sensor", "state") == "Off"
+
+    await call(hass, "switch", "turn_on", eid(hass, "switch", "connect_enabled"))
+    await broadcast(hass, entry, IDLE)
+    assert state(hass, "sensor", "state") == "Idle"
+
+
+async def test_passive_scanning_repair_issue(hass: HomeAssistant, mock_commands) -> None:
+    entry = await setup_grill(hass)
+    half1, _ = COOKING.halves()
+    for _ in range(30):
+        entry.runtime_data._half_buffer.clear()
+        entry.runtime_data._on_single_half(half1)
+    issue_id = f"passive_scanning_{ADDRESS}"
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None
+
+    await broadcast(hass, entry, COOKING)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
+
+
+async def test_diagnostics_hide_the_address(hass: HomeAssistant, mock_commands) -> None:
+    entry = await setup_grill(hass)
+    await broadcast(hass, entry, COOKING)
+    diag = await async_get_config_entry_diagnostics(hass, entry)
+    assert diag["parsed"]["state"] == "Cooking"
+    text = repr(diag).lower()
+    assert "aa bb cc dd ee ff" not in text and "aabbccddeeff" not in text
+
+
+# --------------------------------------------------------------- control
+
+
+async def test_idle_settings_only_prepare_the_next_cook(hass: HomeAssistant, mock_commands) -> None:
+    entry = await setup_grill(hass)
+    await broadcast(hass, entry, IDLE)
+
+    await call(hass, "select", "select_option", eid(hass, "select", "cook_mode_select"), option="Smoke")
+    await call(hass, "number", "set_value", eid(hass, "number", "set_target_temp"), value=120)
+    await call(hass, "number", "set_value", eid(hass, "number", "cook_time"), value=240)
+    await call(hass, "switch", "turn_on", eid(hass, "switch", "woodfire"))
+    assert sent(mock_commands) == []
+    assert state(hass, "select", "cook_mode_select") == "Smoke"
+    assert float(state(hass, "number", "set_target_temp")) == 120
+
+    await call(hass, "button", "press", eid(hass, "button", "start_cook"))
+    assert sent(mock_commands) == [(2, 120, 240 * 60, True)]
+
+
+async def test_changes_during_cook_are_sent(hass: HomeAssistant, mock_commands) -> None:
+    entry = await setup_grill(hass)
+    await broadcast(hass, entry, COOKING)
+
+    await call(hass, "number", "set_value", eid(hass, "number", "set_target_temp"), value=230)
+    assert sent(mock_commands)[-1] == (1, 230, 1500, False)  # keeps the time left
+
+    await call(hass, "select", "select_option", eid(hass, "select", "cook_mode_select"), option="Bake")
+    assert sent(mock_commands)[-1] == (4, 204, 1500, False)
+
+    await call(hass, "number", "set_value", eid(hass, "number", "cook_time"), value=45)
+    assert sent(mock_commands)[-1] == (1, 204, 45 * 60, False)
+
+
+async def test_refusals(hass: HomeAssistant, mock_commands) -> None:
+    entry = await setup_grill(hass)
+    await broadcast(hass, entry, IDLE)
+    with pytest.raises(HomeAssistantError):
+        await call(hass, "button", "press", eid(hass, "button", "stop_cook"))
+
+    await broadcast(hass, entry, COOKING)
+    with pytest.raises(HomeAssistantError):
+        await call(hass, "button", "press", eid(hass, "button", "start_cook"))
+    assert sent(mock_commands) == []
+
+
+async def test_woodfire_change_refused_during_cook(hass: HomeAssistant, mock_commands) -> None:
+    entry = await setup_grill(hass)
+    await broadcast(hass, entry, IDLE)
+    await call(hass, "button", "press", eid(hass, "button", "start_cook"))  # known woodfire: off
+    await broadcast(hass, entry, COOKING)
+    assert state(hass, "switch", "woodfire") == STATE_OFF
+    with pytest.raises(HomeAssistantError):
+        await call(hass, "switch", "turn_on", eid(hass, "switch", "woodfire"))
+    assert len(sent(mock_commands)) == 1
+
+
+async def test_stop_cook(hass: HomeAssistant, mock_commands) -> None:
+    entry = await setup_grill(hass)
+    await broadcast(hass, entry, COOKING)
+    await call(hass, "button", "press", eid(hass, "button", "stop_cook"))
+    assert sent(mock_commands) == [(STOP_MODE, 0, 0, False)]
+
+
+async def test_woodfire_switch_unavailable_for_cook_started_on_grill(hass: HomeAssistant, mock_commands) -> None:
+    entry = await setup_grill(hass)
+    await broadcast(hass, entry, IDLE)
+    assert state(hass, "switch", "woodfire") == STATE_OFF
+    await broadcast(hass, entry, COOKING)
+    assert state(hass, "switch", "woodfire") == STATE_UNAVAILABLE
+
+
+async def test_bluetooth_failure_is_reported(hass: HomeAssistant, mock_commands) -> None:
+    from custom_components.ninja_woodfire.control import ControlNotReady
+
+    entry = await setup_grill(hass)
+    await broadcast(hass, entry, COOKING)
+    mock_commands.side_effect = ControlNotReady("Could not connect to the grill.")
+    with pytest.raises(HomeAssistantError):
+        await call(hass, "number", "set_value", eid(hass, "number", "set_target_temp"), value=230)
+
+
+# --------------------------------------------------------------- start_cook action
+
+
+async def test_start_cook_action(hass: HomeAssistant, mock_commands) -> None:
+    entry = await setup_grill(hass)
+    await broadcast(hass, entry, IDLE)
+    await hass.services.async_call(
+        DOMAIN, "start_cook",
+        {"mode": "dehydrate", "temperature": 50, "duration": 55, "woodfire": False},
+        blocking=True,
+    )
+    assert sent(mock_commands) == [(7, 50, 55 * 60, False)]
+    # The values become the settings of the control entities.
+    assert state(hass, "select", "cook_mode_select") == "Dehydrate"
+
+
+async def test_start_cook_action_with_device_id(hass: HomeAssistant, mock_commands) -> None:
+    entry = await setup_grill(hass)
+    await broadcast(hass, entry, IDLE)
+    device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, ADDRESS)})
+    await hass.services.async_call(
+        DOMAIN, "start_cook",
+        {"device_id": device.id, "mode": "grill", "temperature": 200, "duration": 10},
+        blocking=True,
+    )
+    assert sent(mock_commands) == [(1, 200, 600, False)]
+
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            DOMAIN, "start_cook",
+            {"device_id": "not-a-grill", "mode": "grill", "temperature": 200, "duration": 10},
+            blocking=True,
+        )
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {"mode": "grill", "temperature": 300, "duration": 10},
+        {"mode": "grill", "temperature": 200, "duration": 0},
+        {"mode": "pizza", "temperature": 200, "duration": 10},
+        {"temperature": 200, "duration": 10},
+    ],
+)
+async def test_start_cook_action_rejects_invalid_values(hass: HomeAssistant, mock_commands, data) -> None:
+    entry = await setup_grill(hass)
+    await broadcast(hass, entry, IDLE)
+    with pytest.raises(vol.Invalid):
+        await hass.services.async_call(DOMAIN, "start_cook", data, blocking=True)
+    assert sent(mock_commands) == []
+
+
+async def test_start_cook_action_refused_while_cooking(hass: HomeAssistant, mock_commands) -> None:
+    entry = await setup_grill(hass)
+    await broadcast(hass, entry, COOKING)
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(
+            DOMAIN, "start_cook", {"mode": "grill", "temperature": 200, "duration": 10}, blocking=True
+        )

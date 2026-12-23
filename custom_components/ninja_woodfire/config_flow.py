@@ -187,14 +187,18 @@ class NinjaWoodfireOptionsFlow(OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Show current device info and allow rename."""
-        current_name = self._config_entry.data.get(CONF_NAME, "Ninja Woodfire")
+        current_name = self._config_entry.options.get(
+            CONF_NAME, self._config_entry.data.get(CONF_NAME, "Ninja Woodfire")
+        )
         address = self._config_entry.data.get(CONF_ADDRESS, "")
 
         if user_input is not None:
-            new_name = user_input.get(CONF_NAME, current_name).strip()
+            new_name = user_input.get(CONF_NAME, current_name).strip() or current_name
+            self.hass.config_entries.async_update_entry(self._config_entry, title=new_name)
+            # Keep the other options (such as the Connect switch).
             return self.async_create_entry(
                 title=new_name,
-                data={CONF_NAME: new_name},
+                data={**self._config_entry.options, CONF_NAME: new_name},
             )
 
         schema = vol.Schema(

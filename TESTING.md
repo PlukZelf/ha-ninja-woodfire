@@ -75,16 +75,17 @@ You can use the checklist in [section 4](#4-results-checklist) as a report templ
 
 ## 2. Automated tests
 
-The automated tests run without a grill or Bluetooth hardware. They check decoding, command encoding and the control logic.
+The automated tests run without a grill or Bluetooth hardware. They run a real Home Assistant instance with a simulated grill: the tests feed it encrypted broadcasts like the grill sends, and record the commands Home Assistant would send. They run in GitHub on every push and before every release.
 
 ### Running
 
-Requirements: Python 3.13 or newer (as required by current Home Assistant versions). The tests import the integration package, which imports Home Assistant, so Home Assistant must be installed in the test environment.
+Requirements: Python 3.13 or newer (as required by current Home Assistant versions). The tests use Home Assistant's test harness for custom integrations, and the requirements of Home Assistant's Bluetooth integration (the CI workflow `.github/workflows/validate.yml` shows how it installs them).
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install homeassistant pycryptodome pytest pytest-asyncio
+pip install pytest-homeassistant-custom-component pycryptodome
+# plus the requirements of Home Assistant's bluetooth integration, see validate.yml
 pytest tests/ -v
 ```
 
@@ -97,10 +98,12 @@ All tests must pass before a release.
 | `tests/test_advert.py` | Decryption of the two broadcast halves against known test vectors; rejection of halves with the wrong length; building a complete grill state (mode, temperatures, timer, probes) from a pair of halves. |
 | `tests/test_control.py` | The control logic, with the Bluetooth command replaced by a recorder: changes while idle only update the cook plan and send nothing; Start Cook sends the plan; explicit start values override the plan; Start is refused while cooking; a change while cooking keeps the other settings; Woodfire is remembered for the running cook, including during the short delay before the broadcast shows a new cook; Stop sends the stop command and forgets Woodfire; Stop is refused while idle; unknown cook modes are rejected; plan changes notify the entities. |
 | `tests/test_gatt_crypto.py` | Command message encoding, using a fake address: key derivation is deterministic; parsing of a Bluetooth address; reading the counter from the grill's connection message and rejecting foreign or short messages; the cook command carries the counter, mode, temperature, time and woodfire fields; the authentication message fields; random parts differ for every message. |
+| `tests/test_integration.py` | The integration in a running Home Assistant with a simulated grill. Setup: discovery, other devices ignored, already configured, manual address, renaming keeps the Connect setting, all entities created, obsolete entities removed, removing and adding the integration again, unloading. Monitoring: every cook phase (Idle, Preheating, Add food, Cooking), lid, grill temperature in °F converted, probes, Off when the grill goes out of range. Connect switch, the passive-scanning Repair issue, the diagnostics download. Control through the entities: the idle cook plan, changes during a cook, Start and Stop, refusals with an error message, Woodfire refused during a cook and unavailable for a cook started on the grill, a failing Bluetooth command. The `start_cook` action: plain, with `device_id`, invalid values, refused while cooking. |
+| `tests/test_blueprint_automations.py` | The three notification blueprints as real automations on a simulated grill: add food is sent and cleared when the lid opens, turn food at the chosen moment, food ready on the timer or per probe, and no notification when you stop the cook yourself. |
 | `tests/test_blueprints.py` | The three notification blueprints are present and valid Home Assistant blueprints, with every input they use declared. |
 | `tests/test_diagnostics.py` | Diagnostics never contain the grill's Bluetooth address. |
 
-Not covered by automated tests: the config flow, the entities, the coordinator (presence, Repair issue, Connect switch), the `start_cook` action and the real Bluetooth transport. These are covered by the manual tests below.
+Not covered by automated tests: the real Bluetooth radio and range, whether the grill accepts a command, what the grill's display shows, installing through the Marketplace, and how a notification looks on a phone. The manual tests below cover these; the other manual tests repeat on a real grill what the automated tests already check.
 
 ## 3. Manual test cases
 
