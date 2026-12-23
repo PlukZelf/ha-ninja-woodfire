@@ -1,0 +1,47 @@
+blueprint:
+  name: Ninja Woodfire – preheat ready / add food
+  description: >-
+    Sends a notification when the grill has finished preheating and shows
+    "add food". The cook timer starts when you open the lid.
+  domain: automation
+  source_url: https://github.com/PlukZelf/ha-ninja-woodfire/blob/main/blueprints/automation/ninja_woodfire/add_food.yaml
+  input:
+    state_sensor:
+      name: Grill State sensor
+      description: The State sensor of the grill (for example sensor.ninja_woodfire_state).
+      selector:
+        entity:
+          filter:
+            integration: ninja_woodfire
+            domain: sensor
+    notify_device:
+      name: Phone
+      description: Device with the Home Assistant Companion app that receives the notification.
+      selector:
+        device:
+          filter:
+            integration: mobile_app
+    title:
+      name: Title
+      default: Ninja Woodfire
+      selector:
+        text:
+    message:
+      name: Message
+      default: The grill is at temperature. Add your food.
+      selector:
+        text:
+
+mode: single
+
+triggers:
+  - trigger: state
+    entity_id: !input state_sensor
+    to: "Add food"
+
+actions:
+  - domain: mobile_app
+    type: notify
+    device_id: !input notify_device
+    title: !input title
+    message: !input message

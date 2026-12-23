@@ -1,0 +1,92 @@
+blueprint:
+  name: Ninja Woodfire – food ready
+  description: >-
+    Sends a notification when the cook timer has run out. Optionally also when
+    probe 1 reaches its target temperature.
+  domain: automation
+  source_url: https://github.com/PlukZelf/ha-ninja-woodfire/blob/main/blueprints/automation/ninja_woodfire/food_ready.yaml
+  input:
+    time_remaining_sensor:
+      name: Time Remaining sensor
+      description: For example sensor.ninja_woodfire_time_remaining.
+      selector:
+        entity:
+          filter:
+            integration: ninja_woodfire
+            domain: sensor
+    use_probe:
+      name: Also notify when probe 1 reaches its target
+      default: false
+      selector:
+        boolean:
+    probe_temperature_sensor:
+      name: Probe 1 Temperature sensor (optional)
+      default: ""
+      selector:
+        entity:
+          filter:
+            integration: ninja_woodfire
+            domain: sensor
+    probe_target_sensor:
+      name: Probe 1 Target sensor (optional)
+      default: ""
+      selector:
+        entity:
+          filter:
+            integration: ninja_woodfire
+            domain: sensor
+    notify_device:
+      name: Phone
+      selector:
+        device:
+          filter:
+            integration: mobile_app
+    title:
+      name: Title
+      default: Ninja Woodfire
+      selector:
+        text:
+    message:
+      name: Message
+      default: Your food is ready.
+      selector:
+        text:
+
+mode: single
+
+trigger_variables:
+  use_probe: !input use_probe
+  probe_temperature_sensor: !input probe_temperature_sensor
+  probe_target_sensor: !input probe_target_sensor
+
+triggers:
+  # The timer ran out: Time Remaining drops to 0, or goes empty when the grill
+  # ends the cook, right after counting down its last minutes.
+  - trigger: state
+    entity_id: !input time_remaining_sensor
+    id: timer
+  - trigger: template
+    id: probe
+    value_template: >-
+      {{ use_probe
+         and states(probe_temperature_sensor) | float(-1000)
+             >= states(probe_target_sensor) | float(1000) }}
+
+conditions:
+  - condition: template
+    value_template: >-
+      {% if trigger.id == 'timer' %}
+        {% set before = trigger.from_state.state | float(-1) if trigger.from_state else -1 %}
+        {% set after = trigger.to_state.state if trigger.to_state else 'unknown' %}
+        {{ 0 <= before <= 120
+           and (after in ['unknown', 'unavailable'] or after | float(9999) < 1) }}
+      {% else %}
+        true
+      {% endif %}
+
+actions:
+  - domain: mobile_app
+    type: notify
+    device_id: !input notify_device
+    title: !input title
+    message: !input message

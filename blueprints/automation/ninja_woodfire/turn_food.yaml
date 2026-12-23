@@ -1,0 +1,81 @@
+blueprint:
+  name: Ninja Woodfire – turn food
+  description: >-
+    Sends a notification to turn the food when a set part of the cook time has
+    passed (by default halfway). The grill itself does not report a "turn"
+    moment, so this is based on the cook timer.
+  domain: automation
+  source_url: https://github.com/PlukZelf/ha-ninja-woodfire/blob/main/blueprints/automation/ninja_woodfire/turn_food.yaml
+  input:
+    state_sensor:
+      name: Grill State sensor
+      selector:
+        entity:
+          filter:
+            integration: ninja_woodfire
+            domain: sensor
+    time_remaining_sensor:
+      name: Time Remaining sensor
+      description: For example sensor.ninja_woodfire_time_remaining.
+      selector:
+        entity:
+          filter:
+            integration: ninja_woodfire
+            domain: sensor
+    cook_time_number:
+      name: Cook Time
+      description: The Cook Time control of the grill (for example number.ninja_woodfire_cook_time).
+      selector:
+        entity:
+          filter:
+            integration: ninja_woodfire
+            domain: number
+    turn_at_percent:
+      name: Turn after
+      description: Part of the cook time after which to turn the food.
+      default: 50
+      selector:
+        number:
+          min: 5
+          max: 95
+          step: 5
+          unit_of_measurement: "%"
+    notify_device:
+      name: Phone
+      selector:
+        device:
+          filter:
+            integration: mobile_app
+    title:
+      name: Title
+      default: Ninja Woodfire
+      selector:
+        text:
+    message:
+      name: Message
+      default: Time to turn the food.
+      selector:
+        text:
+
+mode: single
+
+trigger_variables:
+  state_sensor: !input state_sensor
+  time_remaining_sensor: !input time_remaining_sensor
+  cook_time_number: !input cook_time_number
+  turn_at_percent: !input turn_at_percent
+
+triggers:
+  - trigger: template
+    value_template: >-
+      {% set left = states(time_remaining_sensor) | float(-1) %}
+      {% set total = states(cook_time_number) | float(0) * 60 %}
+      {{ is_state(state_sensor, 'Cooking') and total > 0 and left >= 0
+         and left <= total * (100 - turn_at_percent) / 100 }}
+
+actions:
+  - domain: mobile_app
+    type: notify
+    device_id: !input notify_device
+    title: !input title
+    message: !input message

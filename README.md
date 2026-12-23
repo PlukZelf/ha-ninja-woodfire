@@ -146,6 +146,20 @@ data:
   woodfire: true
 ```
 
+## Notifications
+
+Three ready-made automation blueprints send a notification to your phone (Home Assistant Companion app):
+
+| Blueprint | Notifies when | Based on |
+|---|---|---|
+| [Preheat ready / add food](blueprints/automation/ninja_woodfire/add_food.yaml) | the grill is at temperature and shows "add food" | State becomes `Add food` |
+| [Turn food](blueprints/automation/ninja_woodfire/turn_food.yaml) | a set part of the cook time has passed (default halfway) | the cook timer |
+| [Food ready](blueprints/automation/ninja_woodfire/food_ready.yaml) | the cook timer runs out, and optionally when probe 1 reaches its target | Time Remaining, probe 1 |
+
+To import one: **Settings → Automations & scenes → Blueprints → Import blueprint**, and paste the link to the blueprint file on GitHub. Then create an automation from it and pick the grill's entities and your phone.
+
+Stopping a cook yourself does not send a "food ready" notification.
+
 ## Limitations
 
 - Woodfire on/off, cook progress, error codes and the probe 2 temperature have not been found in the grill's broadcast, so there are no entities for these yet.
