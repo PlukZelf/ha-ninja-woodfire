@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant
 
-from . import NinjaWoodfireConfigEntry
 from .advert_decode import decode as decode_fields
-from .coordinator import NinjaWoodfireCoordinator
+
+if TYPE_CHECKING:
+    from . import NinjaWoodfireConfigEntry
+    from .coordinator import NinjaWoodfireCoordinator
 
 # The decoded broadcast carries the grill's MAC address in bytes 20-25
 # (header 160 bits, then 6 MAC bytes). Diagnostics are shared publicly in bug
@@ -27,9 +29,9 @@ def _masked_plaintext(plaintext: bytes) -> str:
 
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant,
-    entry: NinjaWoodfireConfigEntry,
+    entry: "NinjaWoodfireConfigEntry",
 ) -> dict[str, Any]:
-    coordinator: NinjaWoodfireCoordinator = entry.runtime_data
+    coordinator: "NinjaWoodfireCoordinator" = entry.runtime_data
     state = coordinator.data
 
     if state is None:
