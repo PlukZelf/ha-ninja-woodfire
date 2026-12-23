@@ -45,9 +45,13 @@ ENTITY_KEYS = {
 # --------------------------------------------------------------- helpers
 
 
-async def setup_grill(hass: HomeAssistant, options: dict | None = None) -> MockConfigEntry:
-    # The Bluetooth integration needs real adapters; mark it as loaded instead.
+@pytest.fixture(autouse=True)
+def bluetooth_loaded(hass: HomeAssistant) -> None:
+    """The Bluetooth integration needs real adapters; mark it as loaded instead."""
     hass.config.components.add("bluetooth")
+
+
+async def setup_grill(hass: HomeAssistant, options: dict | None = None) -> MockConfigEntry:
     entry = MockConfigEntry(
         domain=DOMAIN,
         unique_id=ADDRESS,
