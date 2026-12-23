@@ -15,7 +15,8 @@ The format is based on Keep a Changelog, and this project intends to follow sema
 ### Changed
 
 - The Woodfire switch can only be changed while the grill is idle, matching
-  the grill itself, which refuses a woodfire change during a cook.
+  the grill itself, which refuses a woodfire change during a cook. During a
+  cook started on the grill it is unavailable instead of unknown.
 
 ### Fixed
 

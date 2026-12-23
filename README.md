@@ -155,7 +155,7 @@ data:
 ## Limitations
 
 - The grill does not broadcast woodfire on/off, cook progress, error codes or the probe 2 temperature, so there are no entities for these.
-- The Woodfire switch shows what Home Assistant last sent. For a cook started on the grill itself, its state is unknown.
+- The Woodfire switch shows what Home Assistant last sent. For a cook started on the grill itself the grill does not report it, so the switch is unavailable during that cook.
 - Each cook mode has its own temperature limits on the grill, and the grill applies them. The 40–260 °C range in Home Assistant is the overall range, not the range of every mode.
 - Probe settings (target temperature, doneness) cannot be set from Home Assistant.
 - Temperatures are in °C.

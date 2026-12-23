@@ -589,9 +589,9 @@ Run these from **Developer tools → Actions** in YAML mode.
 - Expected:
   1. The switch is on during the whole cook (Home Assistant remembers what it sent; the grill does not broadcast woodfire).
   2. After stopping, the switch shows the cook plan's woodfire value again.
-  3. The switch is *unknown* (the grill does not report it).
-  4. Record the grill's woodfire indication after the change. Because Home Assistant does not know the woodfire state of a cook started on the grill, an adjustment sends woodfire off; the grill may switch woodfire off. Turn the Woodfire switch on afterwards if needed.
-- Additional: After a cook started from Home Assistant ends and the grill has been idle for more than about a minute, the remembered value is forgotten; a cook started later on the grill shows Woodfire as *unknown*.
+  3. The switch is *unavailable* during that cook (the grill does not report woodfire).
+  4. Record the grill's woodfire indication after the change. Because Home Assistant does not know the woodfire state of a cook started on the grill, an adjustment sends woodfire off. Record whether the grill keeps woodfire on (expected, since the grill does not allow woodfire changes during a cook) or switches it off.
+- Additional: After a cook started from Home Assistant ends and the grill has been idle for more than about a minute, the remembered value is forgotten; during a cook started later on the grill the Woodfire switch is *unavailable*.
 
 **LIM-2 — Temperature limits per mode**
 

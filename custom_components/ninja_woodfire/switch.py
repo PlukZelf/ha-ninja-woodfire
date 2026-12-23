@@ -88,6 +88,14 @@ class NinjaWoodfireSwitch(NinjaControlEntity, SwitchEntity):
         super().__init__(coordinator, "woodfire")
 
     @property
+    def available(self) -> bool:
+        # During a cook started on the grill itself the woodfire setting is
+        # unknown (not in the broadcast) and cannot be changed (the grill
+        # refuses it). An unknown switch renders as two lightning buttons in
+        # Home Assistant, so show it as unavailable instead.
+        return super().available and self.control.woodfire is not None
+
+    @property
     def is_on(self) -> bool | None:
         return self.control.woodfire
 
