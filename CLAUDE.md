@@ -223,7 +223,30 @@ validatiebewijs, en het concrete vervolgplan (dezelfde extractie toepassen
 op een écht commando, of de sleutelafleiding zelf doorgronden voor een
 volledig-offline aanpak).
 
-## ⛔ KERNBEPERKING — commando's sturen (2026-07-03, **DEFINITIEVE CONCLUSIE 30-08-2026 via live Frida-17 dual-capture: write1/write2 dragen app-interne sessie-staat (per-app-run sessie-ID + doorlopende counters) die de grill valideert en die NIET afleidbaar is uit iets waarneembaars (broadcast/MAC/KDF); vermoedelijk vastgelegd bij de initiële pairing. → volledig-offline commando's (HA standalone) is vrijwel zeker ONMOGELIJK. Read-only blijft compleet/geshipped; enige controle-route = Frida-bridge (telefoon+app in de loop)**)
+## ⛔ KERNBEPERKING — commando's sturen (2026-07-03; **HERZIEN 23-12-2026: de 30-08 "ONMOGELIJK"-conclusie is WEERLEGD — offline commando's zijn vrijwel zeker wél mogelijk; zie de HERZIEN-notitie direct hieronder**)
+
+> **HERZIEN 23-12-2026 — offline doorbraak.** De 30-08-conclusie ("write1/
+> write2 dragen niet-afleidbare app-interne sessie-staat → offline onmogelijk")
+> klopt niet. De missende `counter` in write2 is geen verborgen app-staat maar
+> een **challenge-nonce die de grill zélf in zijn broadcast uitzendt**. Die zat
+> in een 17-byte header die `extDecryptData` stript (vandaar in álle eerdere
+> analyses onzichtbaar); decodeer je de rauwe broadcast met het al bekende
+> slot-3-MAC-materiaal + dezelfde XOR-veil als de writes, dan staat de counter
+> gewoon in bytes 8-11 van die header. **write2.counter == broadcast.counter**
+> is byte-exact bewezen (32-bit match op een echte capture) en verklaart waarom
+> álle eerdere live-tests faalden: die echo-den een *stale* counter — niemand
+> wist dat de broadcast een header-counter had. Ook de "9-byte-staart" was
+> gewoon padding, geen challenge. Sleutelmateriaal is 100% MAC-afgeleid (geen
+> pairing-geheim nodig). **Offline algoritme:** connect → notify → lees
+> broadcast-counter → write1 (auth, counter=0) → write2 (cook, counter=live).
+> **✅ LIVE BEVESTIGD 23-12-2026** vanaf de Mac (`tools/mac_counter_echo_test.py`):
+> de grill nam mode/temp/seconds exact over (Dehydrate 50 °C), onafhankelijk
+> geverifieerd via `check_state_via_advert.py`. Volledig offline, puur vanaf het
+> MAC, zónder pairing/connect-mode. Volledige herleiding + live-verslag:
+> `docs/crypto-status.md`, sectie "23 dec 2026: DOORBRAAK". De bullets hieronder
+> in deze sectie zijn historische context — de doodlopende sporen die tot de
+> (onjuiste, nu weerlegde) 30-08-conclusie leidden.
+
 - **De grill komt NOOIT op internet — dat is het hele idee.** Dit is een
   harde ontwerp-eis van de gebruiker, niet onderhandelbaar.
 - Oorspronkelijk (2026-07-03) live getraced: de officiële app stuurt
@@ -379,9 +402,13 @@ volledig-offline aanpak).
   de initiële pairing/WiFi-onboarding, wat het zonder dat geheim onhaalbaar
   maakt. **Enige controle-route: een Frida-bridge** (telefoon met de app +
   Frida bij de grill, die HA→grill brugt door de gewenste temp in de app's
-  eigen geldige commando te injecteren). `gatt_crypto.py` bestaat niet en wordt
-  niet zinvol; `control.py` raist terecht `ControlNotReady`. Cloud-control
+  eigen geldige commando te injecteren). Cloud-control
   blijft optioneel voor wie de grill wél op WiFi zet.
+  **[ACHTERHAALD 2026-12-23 — zie KERNBEPERKING-HERZIEN bovenaan:** de
+  sessie-staat bleek de door de grill uitgezonden broadcast-counter, offline
+  decodeerbaar; `gatt_crypto.py` is alsnog geland en `control.py` heeft het
+  echte offline write-pad achter een guard. Geen Frida-bridge nodig als de
+  live-test slaagt.]
 
 ## Huidige prioriteit
 De integratie is herschreven naar **passief BLE advertisement scannen**
@@ -453,10 +480,15 @@ connectedToBluetooth / connectedToInternet / error
   verzoek van de gebruiker is de control-laag alvast vooruitgebouwd zodat hij
   klaarstaat zodra de GATT-write-crypto valt:
   - `number.py` (Target Temperature) + `control.py` (NinjaWoodfireControl).
-  - `control.py` raist `ControlNotReady` tot de crypto er is; setten faalt dus
-    nu netjes met een duidelijke HA-melding (geen crash, geen valse belofte).
-  - Zodra `gatt_crypto` (pure Python) landt, hoeft alleen `control.py` het echte
-    connect→handshake→encrypt→write-pad te krijgen.
+  - **Update 2026-12-23:** `gatt_crypto.py` (pure Python) is geland én
+    `control.py` heeft nu het echte connect→notify→lees-counter→write1→write2→
+    disconnect-pad (counter-echo, zie KERNBEPERKING-HERZIEN). Dit zit **achter
+    een guard**: de optie `control_enabled` (default UIT, als switch "Local
+    control (experimental)"). Zolang uit raist `async_set_target_temperature`
+    nog steeds `ControlNotReady` met duidelijke HA-melding. Aanzetten =
+    daadwerkelijk commando's over BLE sturen (eerst live bevestigen!).
+    `async_set_target_temperature` behoudt de huidige cook-mode/-duur en wijzigt
+    alleen de temp; idle grill → nette `ControlNotReady` (start eerst een cook).
   - **Update 2026-08-22:** `switch.py` (`switch.ninja_woodfire_connect`) is
     inmiddels wél toegevoegd, door een andere bijdrage — een aan/uit-toggle
     voor connectie-tracking (scan aan/uit), geen GATT-write-commando. Staat
