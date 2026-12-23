@@ -1,9 +1,10 @@
 blueprint:
   name: Ninja Woodfire – food ready
   description: >-
-    Sends a notification when the cook timer runs out. Optionally also when
-    probe 1 reaches its target temperature. Stopping a cook yourself does not
-    send a notification.
+    Sends a notification when the food is ready: either when the cook timer
+    runs out, or when a probe reaches its target temperature. Stopping a cook
+    yourself does not send a notification. Probe 2 works once its temperature
+    is available in the integration (only its target is today).
   domain: automation
   source_url: https://github.com/PlukZelf/ha-ninja-woodfire/blob/main/blueprints/automation/ninja_woodfire/food_ready.yaml
   input:
@@ -14,11 +15,16 @@ blueprint:
         device:
           filter:
             integration: ninja_woodfire
-    use_probe:
-      name: Also notify when probe 1 reaches its target
-      default: false
+    ready_on:
+      name: Ready when
+      default: timer
       selector:
-        boolean:
+        select:
+          options:
+            - label: The cook timer runs out
+              value: timer
+            - label: A probe reaches its target temperature
+              value: probe
     notify_device:
       name: Phone
       description: Device with the Home Assistant Companion app that receives the notification.
@@ -41,25 +47,39 @@ mode: single
 
 trigger_variables:
   grill: !input grill
-  use_probe: !input use_probe
+  ready_on: !input ready_on
 
 triggers:
   # The last seconds of the cook timer.
   - trigger: template
+    id: timer
     value_template: >-
       {% set ents = expand(device_entities(grill)) %}{% set state = ents | selectattr('domain', 'eq', 'sensor') | selectattr('attributes.device_class', 'eq', 'enum') | map(attribute='state') | first | default('') %}{% set left = ents | selectattr('domain', 'eq', 'sensor') | selectattr('attributes.device_class', 'eq', 'duration') | map(attribute='state') | first | default('') | float(-1) %}
-      {{ state == 'Cooking' and 0 <= left <= 5 }}
-  # Probe 1 reaches its target.
+      {{ ready_on == 'timer' and state == 'Cooking' and 0 <= left <= 5 }}
+  # A probe reaches its target.
   - trigger: template
+    id: probe 1
     value_template: >-
       {% set ents = expand(device_entities(grill)) | selectattr('domain', 'eq', 'sensor') | list %}
       {% set temp = ents | selectattr('attributes.friendly_name', 'search', 'Probe 1 Temperature$') | map(attribute='state') | first | default('') | float(-1000) %}
       {% set target = ents | selectattr('attributes.friendly_name', 'search', 'Probe 1 Target$') | map(attribute='state') | first | default('') | float(1000) %}
-      {{ use_probe and temp >= target }}
+      {{ ready_on == 'probe' and temp >= target }}
+  - trigger: template
+    id: probe 2
+    value_template: >-
+      {% set ents = expand(device_entities(grill)) | selectattr('domain', 'eq', 'sensor') | list %}
+      {% set temp = ents | selectattr('attributes.friendly_name', 'search', 'Probe 2 Temperature$') | map(attribute='state') | first | default('') | float(-1000) %}
+      {% set target = ents | selectattr('attributes.friendly_name', 'search', 'Probe 2 Target$') | map(attribute='state') | first | default('') | float(1000) %}
+      {{ ready_on == 'probe' and temp >= target }}
+
+variables:
+  base_message: !input message
+  full_message: >-
+    {{ base_message ~ (' (' ~ trigger.id ~ ')' if trigger.id != 'timer' else '') }}
 
 actions:
   - domain: mobile_app
     type: notify
     device_id: !input notify_device
     title: !input title
-    message: !input message
+    message: "{{ full_message }}"

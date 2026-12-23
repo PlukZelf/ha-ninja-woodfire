@@ -154,7 +154,7 @@ Three ready-made automation blueprints send a notification to your phone (Home A
 |---|---|---|
 | [Preheat ready / add food](blueprints/automation/ninja_woodfire/add_food.yaml) | the grill is at temperature and shows "add food" | State becomes `Add food` |
 | [Turn food](blueprints/automation/ninja_woodfire/turn_food.yaml) | a set part of the cook time has passed (default halfway) | the cook timer |
-| [Food ready](blueprints/automation/ninja_woodfire/food_ready.yaml) | the cook timer reaches its last seconds, and optionally when probe 1 reaches its target | Time Remaining, probe 1 |
+| [Food ready](blueprints/automation/ninja_woodfire/food_ready.yaml) | you choose: the cook timer runs out, or a probe reaches its target (probe 2 once its temperature is available) | Time Remaining or the probes |
 
 To import one: **Settings → Automations & scenes → Blueprints → Import blueprint**, and paste the link to the blueprint file on GitHub. Then create an automation from it and pick your grill and your phone; the blueprint finds the right sensors itself.
 
