@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 from collections.abc import Generator
 from dataclasses import dataclass, field
 from unittest.mock import AsyncMock, patch
@@ -119,3 +121,26 @@ def no_scanner() -> Generator[None]:
         patch("custom_components.ninja_woodfire.bluetooth.NinjaWoodfireScanner.stop"),
     ):
         yield
+
+
+# Newer versions of the Home Assistant test harness call
+# asyncio.get_event_loop() in an autouse fixture, also for plain (non-async)
+# tests. Once an async test has run, no loop is set anymore and that call
+# fails. Give each plain test its own loop and close it afterwards.
+_PLAIN_TEST_LOOP = pytest.StashKey()
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_runtest_setup(item: pytest.Item) -> None:
+    if item.get_closest_marker("asyncio") is None:
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        item.stash[_PLAIN_TEST_LOOP] = loop
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_runtest_teardown(item: pytest.Item) -> None:
+    loop = item.stash.get(_PLAIN_TEST_LOOP, None)
+    if loop is not None:
+        asyncio.set_event_loop(None)
+        loop.close()
