@@ -108,6 +108,12 @@ class NinjaState:
 
     # Cook settings
     cook_mode: str = "NotSet"       # Grill, Smoke, AirCrisp, Roast, Bake, Broil, Dehydrate, MaxRoast, SlowCook
+    # Raw cook-mode ordinal exactly as it appears in the advert header. Kept
+    # separate from cook_mode because the advert enum order and the GATT-command
+    # enum order differ for some values; the control path reuses THIS raw value
+    # so "set target temp" preserves the current mode without a lossy string
+    # round-trip. 0 = NotSet/idle.
+    cook_mode_index: int = 0
     cook_type: str = "NotSet"       # NotSet, Timed, Probe
 
     # Oven / grill temperatures

@@ -64,7 +64,9 @@ def build_state_from_halves(half1: bytes, half2: bytes) -> NinjaState:
     state.raw_indicate = combined            # decoded plaintext
     state.raw_notify = bytes(half1) + bytes(half2)  # raw encrypted halves
 
-    # Cook mode (header[3]).
+    # Cook mode (header[3]). Keep both the friendly name and the raw ordinal;
+    # the control path reuses the raw ordinal to preserve the current mode.
+    state.cook_mode_index = int(header[3])
     state.cook_mode = COOK_MODE_BY_INDEX.get(header[3], "NotSet")
 
     # Oven / timer / temps.

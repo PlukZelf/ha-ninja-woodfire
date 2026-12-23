@@ -2,11 +2,11 @@
 
 Currently one entity: the target (desired) oven temperature. It READS the live
 value from the passive advertisement coordinator, and SETTING it delegates to
-``NinjaWoodfireControl`` (the local-BLE GATT command path). Because the GATT
-command crypto is not yet reversed, a set attempt raises ``ControlNotReady``,
-which HA surfaces as a clear error. The entity exists now so the control surface
-is complete the moment the crypto lands — only ``control.py`` needs the real
-encrypt/write flow then.
+``NinjaWoodfireControl`` (the local-BLE GATT command path, which preserves the
+current cook mode/duration and changes only the temperature). The command path
+is fully implemented but gated behind the ``control_enabled`` option (default
+OFF); while disabled a set attempt raises ``ControlNotReady``, which HA surfaces
+as a clear error. See ``control.py``.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     coordinator: NinjaWoodfireCoordinator = entry.runtime_data
-    control = NinjaWoodfireControl(hass, coordinator.address)
+    control = NinjaWoodfireControl(hass, coordinator, entry)
     async_add_entities([NinjaTargetTemperature(coordinator, control)])
 
 
@@ -72,7 +72,8 @@ class NinjaTargetTemperature(
     async def async_set_native_value(self, value: float) -> None:
         """Send a new target temperature to the grill over local BLE.
 
-        Delegates to the control path. Raises ``ControlNotReady`` (surfaced by
-        HA as an error) until the GATT command crypto is implemented.
+        Delegates to the control path, which preserves the current cook and
+        changes only the temperature. Raises ``ControlNotReady`` (surfaced by HA
+        as an error) when control is disabled or the grill is idle.
         """
         await self._control.async_set_target_temperature(int(value))
