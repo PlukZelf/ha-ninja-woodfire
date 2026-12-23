@@ -6,8 +6,12 @@ on:
       - 'v*'
 
 jobs:
+  validate:
+    uses: ./.github/workflows/validate.yml
+
   release:
     name: Create Release
+    needs: validate
     runs-on: ubuntu-latest
     permissions:
       contents: write

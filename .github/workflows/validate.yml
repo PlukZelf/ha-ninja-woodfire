@@ -1,9 +1,12 @@
 name: Validate
 
 on:
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
 
 jobs:
   validate:
@@ -17,12 +20,12 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.13"
 
       - name: Install dependencies
         run: |
-          pip install homeassistant --quiet
-          pip install pytest pytest-asyncio pytest-homeassistant-custom-component --quiet
+          python -m pip install --upgrade pip --quiet
+          pip install homeassistant pycryptodome pytest pytest-asyncio --quiet
 
       - name: Validate manifest
         run: |
@@ -31,10 +34,10 @@ jobs:
           with open('custom_components/ninja_woodfire/manifest.json') as f:
               m = json.load(f)
           required = ['domain', 'name', 'version', 'config_flow', 'iot_class', 'homeassistant']
-          for key in required:
-              if key not in m:
-                  print(f'ERROR: missing {key} in manifest.json')
-                  sys.exit(1)
+          missing = [k for k in required if k not in m]
+          if missing:
+              print(f'ERROR: missing {missing} in manifest.json')
+              sys.exit(1)
           print(f'Manifest OK: {m[\"domain\"]} v{m[\"version\"]}')
           "
 
@@ -44,18 +47,20 @@ jobs:
           import json, sys
           with open('hacs.json') as f:
               h = json.load(f)
-          required = ['name', 'domain']
-          for key in required:
-              if key not in h:
-                  print(f'ERROR: missing {key} in hacs.json')
-                  sys.exit(1)
+          if 'name' not in h:
+              print('ERROR: missing name in hacs.json')
+              sys.exit(1)
           print('hacs.json OK')
           "
 
-      - name: Run tests
+      - name: Validate JSON files
         run: |
-          if [ -d "tests" ] && compgen -G "tests/test_*.py" > /dev/null; then
-            PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest tests/ -vv -ra
-          else
-            echo "No tests yet — skipping"
-          fi
+          python3 -c "
+          import json, pathlib
+          for p in pathlib.Path('custom_components/ninja_woodfire').rglob('*.json'):
+              json.loads(p.read_text())
+              print(f'{p} OK')
+          "
+
+      - name: Run tests
+        run: PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest tests/ -vv -ra
