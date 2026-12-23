@@ -8,7 +8,7 @@ Geen cloud, geen Ninja account. GitHub: https://github.com/PlukZelf/ha-ninja-woo
 - HA Core 2026.6.4 / OS 18.0 / Supervisor 2026.06.2
 - HA host: 192.168.10.100 (ARM64, aarch64-linux-musl)
 - Apparaat MAC: (geredigeerd — zie lokale, gitignored `ENVIRONMENT.md`) | BLE naam: `NCEU<mac-hex>` (geredigeerd — zie `ENVIRONMENT.md`)
-- Android testtelefoon: Pixel 7a (42161JEHN02729), USB debugging aan
+- Android testtelefoon: Pixel 7a (serienummer: zie `ENVIRONMENT.md`), USB debugging aan
 - Mac dev: macOS 11, Python 3.13, Java 10
 
 ## GATT (bevestigd)
