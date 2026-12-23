@@ -16,11 +16,12 @@ phone / Frida / cloud is involved. The counter echo is the piece every earlier
 attempt missed (they replayed a stale counter), which is why this stayed blocked
 for so long.
 
-Guard / status: the mechanism is offline-verified but NOT yet confirmed live
-against a grill. So the whole path is gated behind the ``control_enabled`` option
-(default OFF, exposed as the "Local control (experimental)" switch). While
-disabled, every command raises ``ControlNotReady`` exactly as before. Enable it
-only to run the first real command (ideally watching the grill).
+Guard / status: confirmed live against a real grill (2026-12-23), both from a
+Mac (bleak) and from Home Assistant itself (BlueZ). It is still gated behind the
+``control_enabled`` option (default OFF, exposed as the "Local control
+(experimental)" switch) because only "change target temperature" is covered so
+far (no stop/start yet). While disabled, every command raises
+``ControlNotReady``.
 """
 
 from __future__ import annotations
@@ -101,10 +102,9 @@ class NinjaWoodfireControl:
         """
         if not self._enabled:
             raise ControlNotReady(
-                "Local BLE control is disabled. The command mechanism is "
-                "offline-verified but not yet confirmed live against a grill. "
-                "Enable the 'Local control (experimental)' switch to try it "
-                "(ideally while watching the grill). See docs/crypto-status.md."
+                "Local BLE control is disabled. Turn on the 'Local control "
+                "(experimental)' switch on the grill's device page (under "
+                "Configuration) to change settings over Bluetooth."
             )
 
         state = self._coordinator.data

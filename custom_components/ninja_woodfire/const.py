@@ -20,8 +20,8 @@ CONF_ADDRESS = "address"
 CONF_NAME = "name"
 CONF_CONNECT_ENABLED = "connect_enabled"
 # Experimental: enable the local-BLE GATT command path (set target temp, etc).
-# Defaults OFF — the counter-echo command mechanism is offline-verified but not
-# yet live-confirmed against a grill. See docs/crypto-status.md "23 dec 2026".
+# Defaults OFF (opt-in). The counter-echo command mechanism is live-confirmed
+# (Mac + HA/BlueZ, 2026-12-23); control is still limited to target temperature.
 CONF_CONTROL_ENABLED = "control_enabled"
 
 # Control path tuning.

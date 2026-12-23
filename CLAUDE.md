@@ -242,7 +242,8 @@ volledig-offline aanpak).
 > **✅ LIVE BEVESTIGD 23-12-2026** vanaf de Mac (`tools/mac_counter_echo_test.py`):
 > de grill nam mode/temp/seconds exact over (Dehydrate 50 °C), onafhankelijk
 > geverifieerd via `check_state_via_advert.py`. Volledig offline, puur vanaf het
-> MAC, zónder pairing/connect-mode. Volledige herleiding + live-verslag:
+> MAC, zónder pairing/connect-mode. **Daarna ook vanuit HA zelf bevestigd**
+> (Target Temperature-number, BlueZ op de HA-host). Volledige herleiding + live-verslag:
 > `docs/crypto-status.md`, sectie "23 dec 2026: DOORBRAAK". De bullets hieronder
 > in deze sectie zijn historische context — de doodlopende sporen die tot de
 > (onjuiste, nu weerlegde) 30-08-conclusie leidden.
@@ -407,8 +408,8 @@ volledig-offline aanpak).
   **[ACHTERHAALD 2026-12-23 — zie KERNBEPERKING-HERZIEN bovenaan:** de
   sessie-staat bleek de door de grill uitgezonden broadcast-counter, offline
   decodeerbaar; `gatt_crypto.py` is alsnog geland en `control.py` heeft het
-  echte offline write-pad achter een guard. Geen Frida-bridge nodig als de
-  live-test slaagt.]
+  echte offline write-pad achter een guard. Live bevestigd (Mac + HA), dus
+  geen Frida-bridge nodig.]
 
 ## Huidige prioriteit
 De integratie is herschreven naar **passief BLE advertisement scannen**
@@ -486,7 +487,11 @@ connectedToBluetooth / connectedToInternet / error
     een guard**: de optie `control_enabled` (default UIT, als switch "Local
     control (experimental)"). Zolang uit raist `async_set_target_temperature`
     nog steeds `ControlNotReady` met duidelijke HA-melding. Aanzetten =
-    daadwerkelijk commando's over BLE sturen (eerst live bevestigen!).
+    daadwerkelijk commando's over BLE sturen. **✅ Ook vanuit HA live bevestigd
+    (23-12-2026):** switch aan + Target Temperature wijzigen tijdens een lopende
+    cook → grill nam de nieuwe temp over (BlueZ op de HA-host, actief scannen
+    aan). Guard blijft voorlopig default UIT: alleen temp-wijzigen is gedekt,
+    nog geen stop/start.
     `async_set_target_temperature` behoudt de huidige cook-mode/-duur en wijzigt
     alleen de temp; idle grill → nette `ControlNotReady` (start eerst een cook).
   - **Update 2026-08-22:** `switch.py` (`switch.ninja_woodfire_connect`) is

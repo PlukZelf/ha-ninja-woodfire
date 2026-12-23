@@ -77,10 +77,11 @@ class NinjaControlSwitch(
 ):
     """Enable the experimental local-BLE command path (set target temp, etc).
 
-    Defaults OFF. The counter-echo command mechanism is offline-verified but not
-    yet confirmed live against a grill, so this stays a deliberate opt-in. While
-    off, commands raise ControlNotReady. Turning it on will let Home Assistant
-    send real cook commands over BLE — watch the grill the first time.
+    Defaults OFF. The counter-echo command mechanism is confirmed live (Mac and
+    HA/BlueZ, 2026-12-23), but control is still limited (target temperature
+    only), so this stays a deliberate opt-in. While off, commands raise
+    ControlNotReady. Turning it on lets Home Assistant send real cook commands
+    over BLE.
     """
 
     _attr_has_entity_name = True
