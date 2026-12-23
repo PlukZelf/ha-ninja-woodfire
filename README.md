@@ -3,7 +3,7 @@
 [![Marketplace](https://img.shields.io/badge/Marketplace-custom_repository-orange.svg)](https://next.home-assistant.io/integrations/marketplace/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-<img src="assets/icon-512.png" alt="Ninja Woodfire icon" width="88" align="left" hspace="16" />
+<img src="custom_components/ninja_woodfire/brand/icon@2x.png" alt="Ninja Woodfire icon" width="88" align="left" hspace="16" />
 
 A local Home Assistant integration for the Ninja Woodfire outdoor grill. Monitor the grill and start, stop and adjust cooks from Home Assistant, entirely over Bluetooth Low Energy: no cloud, no Ninja account, and the grill never needs an internet connection.
 

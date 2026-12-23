@@ -34,8 +34,7 @@ mnt/
 *.btsnoop
 *btsnoop*
 !tools/parse_btsnoop_att.py
-captures/*
-!captures/.gitkeep
+captures/
 
 # Home Assistant local runtime
 .storage/
