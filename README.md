@@ -103,7 +103,7 @@ All entities belong to one device per grill. Entity IDs are based on the device 
 | Cook Mode | Select | Grill, Smoke, Air Crisp, Bake, Roast, Broil, Dehydrate, Reheat. |
 | Target Temperature | Number | 40–260 °C in steps of 5. |
 | Cook Time | Number | 1–1440 minutes. |
-| Woodfire | Switch | Woodfire (wood smoke flavour) on or off. |
+| Woodfire | Switch | Woodfire (wood smoke flavour) on or off. Can only be changed before a cook starts. |
 | Start Cook | Button | Start a cook with the Cook Mode, Target Temperature, Cook Time and Woodfire settings. |
 | Stop Cook | Button | End the running cook. |
 | Connect | Switch (configuration) | Turns Bluetooth tracking of this grill on or off. When off, Home Assistant ignores the grill: Connected stays off, State shows `Off` and the control entities are unavailable. |
@@ -157,6 +157,7 @@ data:
 - The grill does not broadcast woodfire on/off, cook progress, error codes or the probe 2 temperature, so there are no entities for these.
 - The Woodfire switch shows what Home Assistant last sent. For a cook started on the grill itself the grill does not report it, so the switch is unavailable during that cook.
 - Each cook mode has its own temperature limits on the grill, and the grill applies them. The 40–260 °C range in Home Assistant is the overall range, not the range of every mode.
+- In Grill mode the grill itself only offers LO, MED and HI. LO corresponds to a Target Temperature of 204 °C; the values for MED and HI have not been confirmed yet.
 - Probe settings (target temperature, doneness) cannot be set from Home Assistant.
 - Temperatures are in °C.
 
@@ -186,7 +187,7 @@ pytest tests/ -v
 
 ## Contributing
 
-Help is especially welcome with testing on other Ninja Woodfire models. See [CONTRIBUTING.md](CONTRIBUTING.md) first. Changes are tracked in [CHANGELOG.md](CHANGELOG.md); open items are in [ROADMAP.md](ROADMAP.md).
+Help is especially welcome with testing on other Ninja Woodfire models. See [CONTRIBUTING.md](CONTRIBUTING.md) first, and [TESTING.md](TESTING.md) for how to test a release on a real grill. Tests run automatically on GitHub for every change. Changes are tracked in [CHANGELOG.md](CHANGELOG.md); open items are in [ROADMAP.md](ROADMAP.md).
 
 ## Disclaimer
 
