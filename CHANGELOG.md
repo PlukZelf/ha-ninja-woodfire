@@ -4,6 +4,39 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog, and this project intends to follow semantic versioning once releases begin.
 
+## 0.3.0
+
+### Added
+
+- **Local control over Bluetooth**, always on: Cook Mode (select), Target
+  Temperature and Cook Time (numbers), Woodfire (switch), Start Cook and Stop
+  Cook (buttons). Each command opens a short Bluetooth connection to the grill
+  and closes it again; no cloud or account involved.
+- While the grill is cooking, changes are sent straight away and the other
+  settings are kept. While it is idle, changes only prepare the next cook,
+  which Start Cook sends.
+- `ninja_woodfire.start_cook` action (mode, temperature, duration, woodfire,
+  optional device) for automations and scripts.
+- The State sensor now shows `Off`, `Idle` or `Cooking`.
+
+### Changed
+
+- Cook mode names now follow the grill's own numbering (1 Grill, 2 Smoke,
+  3 Air Crisp, 4 Bake, 5 Roast, 6 Broil, 7 Dehydrate, 8 Reheat). Earlier
+  versions showed the wrong name for several modes.
+- The Connect switch is now a configuration entity.
+
+### Removed
+
+- The "Local control (experimental)" switch: control no longer needs to be
+  enabled.
+- Entities whose data the grill does not broadcast, so they never had a value:
+  lid open, wood fire, cooking, preheating, cook progress, preheat progress,
+  error code and probe 2 temperature.
+- Entities replaced by a control: cook mode, oven target temperature and cook
+  time sensors.
+- Removed entities are cleaned up from the entity registry automatically.
+
 ## 0.2.0
 
 ### Changed

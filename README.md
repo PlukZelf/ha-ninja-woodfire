@@ -5,32 +5,29 @@
 
 <img src="assets/icon-512.png" alt="Ninja Woodfire icon" width="88" align="left" hspace="16" />
 
-A local Home Assistant integration for the Ninja Woodfire Pro outdoor grill. It reads the grill's state directly from its Bluetooth Low Energy advertisements, so there's no cloud, no Ninja account, and no proprietary binary involved.
-
-**This is a work in progress.** The integration listens passively to the grill's BLE broadcasts and decodes them locally — it never connects to the grill, so it never conflicts with the Ninja mobile app. The advertisement encryption has been fully reverse-engineered and ported to pure Python, so state reading works without any phone or vendor library, and this has been confirmed working end-to-end on a real Home Assistant host. See [ROADMAP.md](ROADMAP.md) for where things stand.
+A local Home Assistant integration for the Ninja Woodfire outdoor grill. Monitor the grill and start, stop and adjust cooks from Home Assistant, entirely over Bluetooth Low Energy: no cloud, no Ninja account, and the grill never needs an internet connection.
 
 <br clear="left" />
 
-## What works today
+## Features
 
-- **Passive** BLE advertisement decoding — no connection to the grill, no pairing, no interference with the Ninja app.
-- Read-only sensors and binary sensors for grill state, decoded locally from the broadcast packets.
-- A `switch.ninja_woodfire_connect` toggle to enable/disable connection tracking.  
-  When OFF, the integration stops scanning for this grill and `binary_sensor.ninja_woodfire_connected` stays OFF.
-
-There are **no control entities** (start/stop cook, set temperature, etc.). Sending commands would require the grill's GATT command channel, whose **per-session** encryption is not yet solved. Recent reverse-engineering has confirmed the grill accepts a from-scratch local BLE client (no app, no cloud) and has captured the plaintext state and command formats — the one remaining blocker is deriving the per-connection session key from the grill's handshake.
+- **Monitoring** of grill state, grill temperature, time remaining and probes.
+- **Control**: choose the cook mode, target temperature, cook time and woodfire; start and stop a cook; change a running cook.
+- **`ninja_woodfire.start_cook` action** to start a cook from automations and scripts.
+- **Fully local.** Monitoring comes from the grill's Bluetooth broadcasts. Commands go over a short Bluetooth connection that Home Assistant opens for each command and closes straight after.
 
 ## Supported devices
 
-Developed against a **Ninja Woodfire Pro Connect XL**. Other Woodfire models are likely compatible but haven't been tested. If you have one, captures and reports are welcome.
+Developed and tested with a **Ninja Woodfire Pro Connect XL**. Other Ninja Woodfire models have not been tested. Reports from owners of other models are welcome.
 
 ## Requirements
 
-- Home Assistant Core 2026.6.0 or newer.
-- A Bluetooth adapter reachable by HA (built-in or USB dongle) that can receive the grill's advertisements.
-- `pycryptodome` (declared in the manifest; Home Assistant installs it automatically).
+- Home Assistant 2026.6.0 or newer.
+- A Bluetooth adapter in range of the grill: built-in, a USB dongle, or an ESPHome Bluetooth proxy.
+- The adapter must use **active scanning** (see [Active scanning required](#active-scanning-required)).
+- For control, the adapter must also be able to make Bluetooth connections. An ESPHome Bluetooth proxy needs `bluetooth_proxy: active: true` in its configuration.
 
-No proprietary vendor library or ARM64-specific binary is required — decoding is pure Python.
+`pycryptodome` is declared in the manifest and installed automatically by Home Assistant.
 
 ## Installation
 
@@ -50,15 +47,17 @@ Then restart Home Assistant.
 
 ## Setup
 
-1. Power on the grill and keep it nearby.
+1. Power on the grill and keep it within Bluetooth range.
 2. **Settings → Devices & Services → Add Integration**, search for **Ninja Woodfire**.
-3. The grill is usually discovered over Bluetooth automatically. If not, enter its address manually.
+3. The grill is usually discovered over Bluetooth automatically. If not, pick it from the list or enter its Bluetooth address manually (for example `AA:BB:CC:DD:EE:FF`).
+
+No pairing is needed.
 
 ## Active scanning required
 
-The grill splits its state across two BLE payloads: one rides in the regular advertisement, the other in the **scan response**. The scan response is only sent to scanners that do *active* scanning — a passive-only Bluetooth adapter will only ever see half the data, and the integration will never be able to decode the grill's state.
+The grill splits its status across two Bluetooth packets: one rides in the regular advertisement, the other in the **scan response**. The scan response is only sent to scanners that do *active* scanning. With passive scanning, Home Assistant only receives half of the data and can never read the grill's state.
 
-Home Assistant's built-in Bluetooth integration uses active scanning by default, so this normally works out of the box. If passive scanning has been enabled (directly on the adapter, or on an ESPHome Bluetooth proxy), the integration detects that it's only receiving the 20-byte half and raises a **Repair** issue in Home Assistant explaining what to do.
+Home Assistant's built-in Bluetooth integration uses active scanning by default, so this normally works out of the box. If passive scanning is enabled (on the adapter or on an ESPHome Bluetooth proxy), the integration notices that it only receives half of the data and raises a **Repair** issue in Home Assistant.
 
 To fix it:
 
@@ -68,84 +67,105 @@ To fix it:
 
 ## Entities
 
-The integration is read-only. Some fields are only populated in the relevant cook state (for example, probe temperatures need a probe plugged in).
+All entities belong to one device per grill. Entity IDs are based on the device name, so with a device named "Ninja Woodfire" the temperature sensor becomes `sensor.ninja_woodfire_grill_temperature`. You can rename the device in Home Assistant.
 
-### Sensors
+### Monitoring
 
-| Entity | Description |
-|--------|-------------|
-| `sensor.ninja_woodfire_state` | Idle / Preheating / Cooking / Complete / Error / Off |
-| `sensor.ninja_woodfire_cook_mode` | Grill / Smoke / AirCrisp / Roast / Bake / Broil / Dehydrate / MaxRoast / SlowCook |
-| `sensor.ninja_woodfire_oven_current_temp` | Current oven/grill temperature |
-| `sensor.ninja_woodfire_oven_target_temp` | Target temperature |
-| `sensor.ninja_woodfire_time_left` | Cook time remaining |
-| `sensor.ninja_woodfire_time_set` | Total cook time set |
-| `sensor.ninja_woodfire_cook_progress` | Cook progress (%) |
-| `sensor.ninja_woodfire_preheat_progress` | Preheat progress (%) |
-| `sensor.ninja_woodfire_probe1_temp` | Probe 1 temperature |
-| `sensor.ninja_woodfire_probe1_target` | Probe 1 target |
-| `sensor.ninja_woodfire_probe2_temp` | Probe 2 temperature |
-| `sensor.ninja_woodfire_probe2_target` | Probe 2 target |
-| `sensor.ninja_woodfire_error_code` | Device error code |
+| Entity | Type | Description |
+|--------|------|-------------|
+| State | Sensor | `Off`, `Idle` or `Cooking`. `Off` means the grill is switched off or out of range. Preheating counts as `Cooking`. |
+| Grill Temperature | Sensor | Current temperature inside the grill (°C). |
+| Time Remaining | Sensor | Cook time left, shown as H:MM:SS. Only while cooking. |
+| Probe 1 Temperature | Sensor | Probe 1 temperature (°C). Only while probe 1 is plugged in. |
+| Probe 1 Target | Sensor | Probe 1 target temperature (°C). Only while a probe 1 target is set. |
+| Probe 2 Target | Sensor | Probe 2 target temperature (°C). Only while a probe 2 target is set. |
+| Connected | Binary sensor | On while the grill is switched on and in range. |
+| Probe 1 Connected | Binary sensor | Probe 1 is plugged in. |
+| Probe 2 Connected | Binary sensor | Probe 2 is plugged in. |
 
-### Binary sensors
+### Control
 
-| Entity | Description |
-|--------|-------------|
-| `binary_sensor.ninja_woodfire_connected` | Grill seen (advertising) recently |
-| `binary_sensor.ninja_woodfire_lid_open` | Lid open/closed |
-| `binary_sensor.ninja_woodfire_cooking` | Currently cooking |
-| `binary_sensor.ninja_woodfire_preheating` | Currently preheating |
-| `binary_sensor.ninja_woodfire_wood_fire` | Woodfire/smoke active |
-| `binary_sensor.ninja_woodfire_probe1_plugged` | Probe 1 plugged in |
-| `binary_sensor.ninja_woodfire_probe2_plugged` | Probe 2 plugged in |
+| Entity | Type | Description |
+|--------|------|-------------|
+| Cook Mode | Select | Grill, Smoke, Air Crisp, Bake, Roast, Broil, Dehydrate, Reheat. |
+| Target Temperature | Number | 40–260 °C in steps of 5. |
+| Cook Time | Number | 1–1440 minutes. |
+| Woodfire | Switch | Woodfire (wood smoke flavour) on or off. |
+| Start Cook | Button | Start a cook with the Cook Mode, Target Temperature, Cook Time and Woodfire settings. |
+| Stop Cook | Button | End the running cook. |
+| Connect | Switch (configuration) | Turns Bluetooth tracking of this grill on or off. When off, Home Assistant ignores the grill: Connected stays off, State shows `Off` and the control entities are unavailable. |
 
-### Switches
+Control entities are unavailable while the grill is off or out of range.
 
-| Entity | Description |
-|--------|-------------|
-| `switch.ninja_woodfire_connect` | Enables/disables connection tracking and scan attempts for this grill |
+## How control works
 
-Individual field semantics are still being confirmed against live cook sessions.
+The control entities behave differently depending on whether the grill is cooking.
+
+**While the grill is cooking**, changing Cook Mode, Target Temperature, Cook Time or Woodfire is sent to the grill immediately. Only the setting you changed is updated; the others stay as they are. The control entities show the values of the running cook.
+
+**While the grill is idle**, the same entities only prepare the next cook. Nothing is sent to the grill. Press **Start Cook** to start the grill with those settings. This is deliberate: adjusting a slider can never light the grill by accident.
+
+- Defaults for the next cook: Grill, 200 °C, 30 minutes, woodfire off.
+- These settings are kept in memory and reset to the defaults when Home Assistant restarts.
+
+**Stop Cook** ends the running cook.
+
+Start Cook is refused while the grill is already cooking (change the settings directly, or stop the cook first). Stop Cook is refused while the grill is idle. In both cases Home Assistant shows an error message.
+
+Each command takes a few seconds: Home Assistant connects to the grill, sends the command and disconnects. The grill's own display and the integration's sensors show the result shortly after.
+
+**Close the Ninja app on your phone** while controlling the grill from Home Assistant. The app can hold the grill's Bluetooth connection, and then commands from Home Assistant time out.
+
+## Action: `ninja_woodfire.start_cook`
+
+Starts a cook in one step, for use in automations and scripts. The values given also become the current settings of the control entities.
+
+| Field | Required | Description |
+|-------|----------|-------------|
+| `mode` | yes | `grill`, `smoke`, `air_crisp`, `bake`, `roast`, `broil`, `dehydrate` or `reheat` |
+| `temperature` | yes | Target temperature in °C, 40–260 |
+| `duration` | yes | Cook time in minutes, 1–1440 |
+| `woodfire` | no | `true` or `false` (default `false`) |
+| `device_id` | no | The grill to start. Only needed when more than one grill is set up. |
+
+Like the Start Cook button, the action is refused while the grill is already cooking.
+
+```yaml
+action: ninja_woodfire.start_cook
+data:
+  mode: smoke
+  temperature: 120
+  duration: 240
+  woodfire: true
+```
+
+## Limitations
+
+- The grill does not broadcast lid open/closed, woodfire on/off, preheating vs. cooking, cook progress, error codes or the probe 2 temperature, so there are no entities for these.
+- The Woodfire switch shows what Home Assistant last sent. For a cook started on the grill itself, its state is unknown.
+- Each cook mode has its own temperature limits on the grill, and the grill applies them. The 40–260 °C range in Home Assistant is the overall range, not the range of every mode.
+- Probe settings (target temperature, doneness) cannot be set from Home Assistant.
+- Temperatures are in °C.
 
 ## Development
 
-### Layout
+Layout of the integration in `custom_components/ninja_woodfire/`:
 
 ```
-custom_components/ninja_woodfire/   HA integration
-  __init__.py                       Setup and teardown
-  manifest.json                     Integration manifest
-  config_flow.py                    Config flow (discovery + manual)
-  coordinator.py                    Passive-scan data coordinator
-  bluetooth.py                      Passive BLE advertisement listener
-  crypto.py                         Advertisement decrypt (pure Python AES)
-  advert_decode.py                  Bit-field decoder
-  advert.py                         Decrypt + decode + state mapping
-  protocol.py                       Shared state types
-  sensor.py / binary_sensor.py      Entities
-  diagnostics.py                    HA diagnostics
-docs/                               Project notes
-spec/gatt.md                        GATT services and characteristics (reference only)
-captures/                           Local BLE captures (gitignored)
-tests/                              Tests
+__init__.py           Setup, teardown and the start_cook action
+config_flow.py        Config flow (Bluetooth discovery + manual address)
+coordinator.py        Tracks the grill's broadcasts and state
+bluetooth.py          Bluetooth advertisement listener
+crypto.py, advert*.py Decoding of the grill's broadcasts
+control.py            Cook plan and Bluetooth commands
+gatt_crypto.py        Command message encoding
+protocol.py           Shared state types
+sensor.py, binary_sensor.py, number.py, select.py, switch.py, button.py
+                      Entities
+diagnostics.py        Home Assistant diagnostics
 ```
 
-`ARCHITECTURE.md` covers how the pieces fit together; `spec/gatt.md` documents the GATT protocol for reference (the integration does not use GATT).
-
-### Protocol status
-
-The device uses two separate BLE channels with unrelated encryption:
-
-- **Advertisements** (no connection needed): fully decoded and ported to pure Python (`custom_components/ninja_woodfire/crypto.py`) — a static AES-256-CBC decrypt with a fixed key/IV, verified byte-for-byte against the vendor library. This is the channel the integration uses.
-- **GATT** (used for reading richer state and sending commands): partially reverse-engineered but not yet usable. What's known so far:
-  - The grill accepts a **from-scratch local BLE client** (proven with `bleak` — no app, no cloud, no account) and streams encrypted state on characteristic `b004`.
-  - The **plaintext state format** (a device-id header + state fields) and the **command format** (simple JSON — `{"cmd": ..., "data": [...]}`) have both been captured.
-  - The GATT encryption key is **per-session** — established fresh by a handshake on every connection and not baked into the vendor library (confirmed from three independent angles). Each encrypted message also carries a per-message nonce.
-  - The single remaining blocker is reversing that handshake's **key-derivation** (challenge → session key). Until it's solved, GATT state can't be decrypted locally and no commands can be sent — which is why no control entities exist.
-  - Live instrumentation of the official app confirmed it does use this local BLE channel for at least some in-cook commands (not cloud-only), but found no traceable app-layer trigger for the outbound write — command construction and encryption happen entirely inside the vendor's native (Rust) code.
-
-### Tests
+Run the tests with:
 
 ```bash
 pytest tests/ -v
@@ -153,18 +173,12 @@ pytest tests/ -v
 
 ## Contributing
 
-Help is especially useful with:
-
-- BLE captures in different states (cooking, preheating, various modes).
-- Confirming advertisement field semantics against known grill state.
-- Testing on other Ninja Woodfire models.
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) first. Changes are tracked in [CHANGELOG.md](CHANGELOG.md).
+Help is especially welcome with testing on other Ninja Woodfire models. See [CONTRIBUTING.md](CONTRIBUTING.md) first. Changes are tracked in [CHANGELOG.md](CHANGELOG.md); open items are in [ROADMAP.md](ROADMAP.md).
 
 ## Disclaimer
 
-Unofficial and independent — not affiliated with or endorsed by SharkNinja. "Ninja" and "Woodfire" are trademarks of SharkNinja Operating LLC.
+Unofficial and independent, not affiliated with or endorsed by SharkNinja. "Ninja" and "Woodfire" are trademarks of SharkNinja Operating LLC.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).
