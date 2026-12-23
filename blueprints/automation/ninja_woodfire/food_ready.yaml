@@ -34,12 +34,12 @@ blueprint:
             integration: mobile_app
     title:
       name: Title
-      default: Ninja Woodfire
+      default: 🍽️ Food is ready!
       selector:
         text:
     message:
       name: Message
-      default: Your food is ready.
+      default: Grab a plate, your food is done.
       selector:
         text:
 
@@ -83,3 +83,13 @@ actions:
     device_id: !input notify_device
     title: !input title
     message: "{{ full_message }}"
+    data:
+      # Android: icon, colour, own notification channel, shown on top.
+      notification_icon: mdi:silverware-fork-knife
+      color: "#43A047"
+      channel: Ninja Woodfire
+      importance: high
+      tag: ninja_woodfire_food_ready
+      # iOS: break through Focus as a time-sensitive notification.
+      push:
+        interruption-level: time-sensitive

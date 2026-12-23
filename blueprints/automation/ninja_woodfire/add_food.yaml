@@ -22,12 +22,12 @@ blueprint:
             integration: mobile_app
     title:
       name: Title
-      default: Ninja Woodfire
+      default: 🔥 Grill is hot!
       selector:
         text:
     message:
       name: Message
-      default: The grill is at temperature. Add your food.
+      default: Time to add the food. The timer starts as soon as you open the lid.
       selector:
         text:
 
@@ -48,3 +48,13 @@ actions:
     device_id: !input notify_device
     title: !input title
     message: !input message
+    data:
+      # Android: icon, colour, own notification channel, shown on top.
+      notification_icon: mdi:fire
+      color: "#FF6D00"
+      channel: Ninja Woodfire
+      importance: high
+      tag: ninja_woodfire_add_food
+      # iOS: break through Focus as a time-sensitive notification.
+      push:
+        interruption-level: time-sensitive

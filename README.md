@@ -148,15 +148,15 @@ data:
 
 ## Notifications
 
-Three ready-made automation blueprints send a notification to your phone (Home Assistant Companion app):
+Three ready-made automation blueprints send a notification to your phone (Home Assistant Companion app), with their own icon and colour on Android and as time-sensitive notifications on iOS. Click a button to import a blueprint into your Home Assistant:
 
-| Blueprint | Notifies when | Based on |
+| Blueprint | Notifies when | Import |
 |---|---|---|
-| [Preheat ready / add food](blueprints/automation/ninja_woodfire/add_food.yaml) | the grill is at temperature and shows "add food" | State becomes `Add food` |
-| [Turn food](blueprints/automation/ninja_woodfire/turn_food.yaml) | a set part of the cook time has passed (default halfway) | the cook timer |
-| [Food ready](blueprints/automation/ninja_woodfire/food_ready.yaml) | you choose: the cook timer runs out, or a probe reaches its target (probe 2 once its temperature is available) | Time Remaining or the probes |
+| 🔥 Preheat ready / add food | the grill is at temperature and shows "add food" | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FPlukZelf%2Fha-ninja-woodfire%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fninja_woodfire%2Fadd_food.yaml) |
+| 🔄 Turn food | a set part of the cook time has passed (default halfway) | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FPlukZelf%2Fha-ninja-woodfire%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fninja_woodfire%2Fturn_food.yaml) |
+| 🍽️ Food ready | you choose: the cook timer runs out, or a probe reaches its target (probe 2 once its temperature is available) | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FPlukZelf%2Fha-ninja-woodfire%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fninja_woodfire%2Ffood_ready.yaml) |
 
-To import one: **Settings → Automations & scenes → Blueprints → Import blueprint**, and paste the link to the blueprint file on GitHub. Then create an automation from it and pick your grill and your phone; the blueprint finds the right sensors itself.
+After importing, create an automation from the blueprint and pick your grill and your phone; the blueprint finds the right sensors itself. Title and message can be changed, for example into your own language.
 
 Stopping a cook yourself does not send a "food ready" notification.
 
