@@ -89,7 +89,8 @@ actions:
       color: "#43A047"
       channel: Ninja Woodfire
       importance: high
-      tag: ninja_woodfire_food_ready
+      # One notification per probe, so the second does not replace the first.
+      tag: "ninja_woodfire_food_ready_{{ trigger.id | replace(' ', '_') }}"
       # iOS: break through Focus as a time-sensitive notification.
       push:
         interruption-level: time-sensitive
