@@ -5,25 +5,14 @@ from __future__ import annotations
 import logging
 
 from .advert_decode import decode as decode_fields
+from .const import COOK_MODES
 from .crypto import decode_advert_half
 from .protocol import NinjaState, ProbeState
 
 _LOGGER = logging.getLogger(__name__)
 
-# Cook mode enum order confirmed in docs/crypto-status.md (header field 3).
-# NOTE: this order differs from protocol.COOK_MODES; use THIS table for adverts.
-COOK_MODE_BY_INDEX = {
-    0: "NotSet",
-    1: "Grill",
-    2: "AirCrisp",
-    3: "Roast",
-    4: "Bake",
-    5: "Broil",
-    6: "Smoke",
-    7: "Dehydrate",
-    8: "MaxRoast",
-    9: "SlowCook",
-}
+# Cook mode by the grill's own number (header field 3); 0 = no cook.
+COOK_MODE_BY_INDEX = {0: "NotSet", **COOK_MODES}
 
 # Expected encrypted half lengths.
 HALF1_LEN = 20
@@ -68,6 +57,9 @@ def build_state_from_halves(half1: bytes, half2: bytes) -> NinjaState:
     # the control path reuses the raw ordinal to preserve the current mode.
     state.cook_mode_index = int(header[3])
     state.cook_mode = COOK_MODE_BY_INDEX.get(header[3], "NotSet")
+    # The broadcast has no confirmed state field; a set cook mode means a cook
+    # is running (preheating and cooking are not told apart).
+    state.state = "Cooking" if state.cook_mode_index else "Idle"
 
     # Oven / timer / temps.
     state.oven_time_left_s = header[13]

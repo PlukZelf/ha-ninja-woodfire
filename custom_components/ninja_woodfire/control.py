@@ -1,156 +1,250 @@
-"""GATT command/control path for the Ninja Woodfire integration.
+"""Local BLE control for the Ninja Woodfire (start, stop, adjust a cook).
 
-This is the WRITE side (setting target temperature; later cook mode / timer). It
-is deliberately separate from the passive read-only coordinator so monitoring is
-never affected by control code.
+Every action is the same over-the-air message: one cook command carrying mode,
+target temperature, duration and the woodfire flag. What differs is when it is
+sent:
 
-How a command works (the counter-echo mechanism, see docs/crypto-status.md
-"23 dec 2026: DOORBRAAK"):
+* **While the grill is cooking**, changing mode, temperature, duration or
+  woodfire is sent straight away. The other settings are taken from the live
+  state, so only the changed setting moves.
+* **While the grill is idle**, those changes only update a *cook plan* kept
+  here. Nothing is sent until "Start cook" (or the ``start_cook`` action), so
+  touching a slider can never light the grill by accident.
+* **Stop** sends the command the official app uses to end a cook
+  (mode 1, temperature 0, duration 0).
 
-    connect -> enable notify/indicate -> the grill broadcasts a message whose
-    17-byte header carries a fresh per-connection COUNTER -> write1 (auth) ->
-    write2 (cook command that ECHOES that live counter) -> disconnect.
-
-All key material is derived purely from the device MAC (``gatt_crypto``), so no
-phone / Frida / cloud is involved. The counter echo is the piece every earlier
-attempt missed (they replayed a stale counter), which is why this stayed blocked
-for so long.
-
-Guard / status: confirmed live against a real grill (2026-12-23), both from a
-Mac (bleak) and from Home Assistant itself (BlueZ). It is still gated behind the
-``control_enabled`` option (default OFF, exposed as the "Local control
-(experimental)" switch) because only "change target temperature" is covered so
-far (no stop/start yet). While disabled, every command raises
-``ControlNotReady``.
+A command cycle: connect -> enable notify/indicate -> the grill broadcasts a
+message whose header carries a fresh per-connection counter -> write1 (auth)
+-> write2 (cook command echoing that counter) -> disconnect. All key material
+is derived from the device MAC (``gatt_crypto``).
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+import time
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from homeassistant.components import bluetooth
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 
 from . import gatt_crypto
 from .const import (
-    CONF_CONTROL_ENABLED,
     CONTROL_CONNECT_TIMEOUT,
     CONTROL_COUNTER_TIMEOUT,
-    CONTROL_DEFAULT_COOK_SECONDS,
+    COOK_MODES,
+    DEFAULT_PLAN_MINUTES,
+    DEFAULT_PLAN_MODE,
+    DEFAULT_PLAN_TEMP_C,
     GATT_INDICATE_UUID,
     GATT_NOTIFY_UUID,
     GATT_WRITE_UUID,
+    STOP_MODE,
 )
 
 if TYPE_CHECKING:
-    from . import NinjaWoodfireConfigEntry
     from .coordinator import NinjaWoodfireCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
 
 class ControlNotReady(HomeAssistantError):
-    """Raised when a control command cannot be sent.
-
-    Surfaces in the HA UI as a clear error instead of a silent no-op or a
-    traceback — e.g. control is disabled, the grill is idle, or no connectable
-    adapter is in range.
-    """
+    """Raised when a command cannot be sent (idle, out of range, BLE error)."""
 
 
-# Plausible target-temperature bounds for the Woodfire Pro (celsius). UI
-# guardrails for the number entity, not protocol-derived limits.
+# UI bounds for the number entities. The grill applies its own per-mode limits.
 TEMP_MIN_C = 40
 TEMP_MAX_C = 260
 TEMP_STEP_C = 5
+DURATION_MIN_MIN = 1
+DURATION_MAX_MIN = 1440
+
+_WOODFIRE_MEMORY_GRACE_S = 60.0
+
+
+@dataclass
+class CookPlan:
+    """Settings used by the next "Start cook" while the grill is idle."""
+
+    mode: int = DEFAULT_PLAN_MODE
+    temp_c: int = DEFAULT_PLAN_TEMP_C
+    minutes: int = DEFAULT_PLAN_MINUTES
+    woodfire: bool = False
 
 
 class NinjaWoodfireControl:
-    """Owns the transient GATT command connection to the grill."""
+    """Owns the cook plan and the transient GATT command connection."""
 
     def __init__(
-        self,
-        hass: HomeAssistant,
-        coordinator: NinjaWoodfireCoordinator,
-        entry: NinjaWoodfireConfigEntry,
+        self, hass: HomeAssistant, coordinator: NinjaWoodfireCoordinator
     ) -> None:
         self._hass = hass
         self._coordinator = coordinator
-        self._entry = entry
         self._address = coordinator.address
         self._lock = asyncio.Lock()
+        self.plan = CookPlan()
+        # The grill does not report the woodfire flag in its broadcasts, so
+        # remember what Home Assistant last sent for the running cook.
+        self._sent_woodfire: bool | None = None
+        self._sent_at = 0.0
+        self._listeners: list[Callable[[], None]] = []
 
-    @property
-    def _enabled(self) -> bool:
-        return bool(self._entry.options.get(CONF_CONTROL_ENABLED, False))
+    # ------------------------------------------------------------------ state
 
     @property
     def available(self) -> bool:
-        """Whether local BLE control is currently enabled for this grill."""
-        return self._enabled
+        """The grill is on and in range (recent broadcasts)."""
+        return self._coordinator.is_recently_seen
 
-    async def async_set_target_temperature(self, celsius: int) -> None:
-        """Set the grill's target temperature over local BLE.
-
-        Preserves the grill's current cook mode and duration, changing only the
-        target temperature. Raises ``ControlNotReady`` if control is disabled,
-        the grill is idle (no active cook to retarget), or no connectable adapter
-        can reach it.
-        """
-        if not self._enabled:
-            raise ControlNotReady(
-                "Local BLE control is disabled. Turn on the 'Local control "
-                "(experimental)' switch on the grill's device page (under "
-                "Configuration) to change settings over Bluetooth."
-            )
-
+    @property
+    def is_cooking(self) -> bool:
         state = self._coordinator.data
-        if state is None or state.cook_mode_index == 0:
-            raise ControlNotReady(
-                "The grill is idle, so there is no active cook to retarget. Start "
-                "a cook (choose a mode) on the grill first; Home Assistant can "
-                "then adjust its target temperature."
-            )
+        return bool(state is not None and state.cook_mode_index != 0)
 
-        mode = state.cook_mode_index
-        seconds = state.oven_time_set_s or state.oven_time_left_s or CONTROL_DEFAULT_COOK_SECONDS
-        woodfire = bool(state.wood_fire)
+    def _remembered_woodfire(self) -> bool | None:
+        """Woodfire last sent for the running cook; None if unknown.
 
-        await self.async_send_cook_command(
-            mode=mode, temp_c=int(celsius), seconds=int(seconds), woodfire=woodfire
-        )
+        Forgotten once the grill has been idle for a while, so a later cook
+        started on the grill itself does not inherit it. The grace period
+        covers the few seconds before the broadcast shows a just-started cook.
+        """
+        if (
+            self._sent_woodfire is not None
+            and not self.is_cooking
+            and time.monotonic() - self._sent_at > _WOODFIRE_MEMORY_GRACE_S
+        ):
+            self._sent_woodfire = None
+        return self._sent_woodfire
 
-    async def async_send_cook_command(
+    @property
+    def woodfire(self) -> bool | None:
+        """Woodfire for display: last sent value while cooking, else the plan."""
+        if self.is_cooking:
+            return self._remembered_woodfire()
+        return self.plan.woodfire
+
+    @callback
+    def async_add_listener(self, update: Callable[[], None]) -> Callable[[], None]:
+        """Get notified when the plan changes (entities refresh their state)."""
+        self._listeners.append(update)
+        return lambda: self._listeners.remove(update)
+
+    @callback
+    def _notify(self) -> None:
+        for update in list(self._listeners):
+            update()
+
+    # ------------------------------------------------------------- adjusting
+
+    async def async_set_mode(self, mode: int) -> None:
+        if mode not in COOK_MODES:
+            raise ControlNotReady(f"Unknown cook mode {mode}.")
+        if self.is_cooking:
+            await self._send_adjusted(mode=mode)
+        else:
+            self.plan.mode = mode
+            self._notify()
+
+    async def async_set_temperature(self, celsius: int) -> None:
+        if self.is_cooking:
+            await self._send_adjusted(temp_c=int(celsius))
+        else:
+            self.plan.temp_c = int(celsius)
+            self._notify()
+
+    async def async_set_duration(self, minutes: int) -> None:
+        if self.is_cooking:
+            await self._send_adjusted(seconds=int(minutes) * 60)
+        else:
+            self.plan.minutes = int(minutes)
+            self._notify()
+
+    async def async_set_woodfire(self, enabled: bool) -> None:
+        if self.is_cooking:
+            await self._send_adjusted(woodfire=enabled)
+        else:
+            self.plan.woodfire = enabled
+            self._notify()
+
+    async def _send_adjusted(
         self,
         *,
-        mode: int,
-        temp_c: int,
-        seconds: int,
-        woodfire: bool = False,
+        mode: int | None = None,
+        temp_c: int | None = None,
+        seconds: int | None = None,
+        woodfire: bool | None = None,
     ) -> None:
-        """Send one cook command (mode/temp/seconds) over a transient GATT cycle.
+        """Re-send the running cook with one setting changed."""
+        state = self._coordinator.data
+        assert state is not None
+        if seconds is None:
+            seconds = state.oven_time_set_s or state.oven_time_left_s or self.plan.minutes * 60
+        if woodfire is None:
+            woodfire = bool(self._remembered_woodfire())
+        await self._send(
+            mode=mode if mode is not None else state.cook_mode_index,
+            temp_c=temp_c if temp_c is not None else state.oven_desired_temp_c,
+            seconds=seconds,
+            woodfire=woodfire,
+        )
 
-        Faithful to the reverse-engineered protocol: it reads the grill's live
-        challenge counter and echoes it in the command. ``mode`` is the raw
-        advert/command mode ordinal.
-        """
-        if not self._enabled:
-            raise ControlNotReady("Local BLE control is disabled.")
+    # --------------------------------------------------------- start / stop
 
+    async def async_start_cook(
+        self,
+        *,
+        mode: int | None = None,
+        temp_c: int | None = None,
+        minutes: int | None = None,
+        woodfire: bool | None = None,
+    ) -> None:
+        """Start a cook. Missing values come from the cook plan."""
+        if self.is_cooking:
+            raise ControlNotReady(
+                "The grill is already cooking. Change mode, temperature or time "
+                "directly, or stop the cook first."
+            )
+        if mode is not None:
+            self.plan.mode = mode
+        if temp_c is not None:
+            self.plan.temp_c = int(temp_c)
+        if minutes is not None:
+            self.plan.minutes = int(minutes)
+        if woodfire is not None:
+            self.plan.woodfire = woodfire
+        if self.plan.mode not in COOK_MODES:
+            raise ControlNotReady(f"Unknown cook mode {self.plan.mode}.")
+        self._notify()
+        await self._send(
+            mode=self.plan.mode,
+            temp_c=self.plan.temp_c,
+            seconds=self.plan.minutes * 60,
+            woodfire=self.plan.woodfire,
+        )
+
+    async def async_stop_cook(self) -> None:
+        if not self.is_cooking:
+            raise ControlNotReady("The grill is not cooking.")
+        await self._send(mode=STOP_MODE, temp_c=0, seconds=0, woodfire=False, stop=True)
+
+    # ------------------------------------------------------------ transport
+
+    async def _send(
+        self, *, mode: int, temp_c: int, seconds: int, woodfire: bool, stop: bool = False
+    ) -> None:
         try:
             mac = gatt_crypto.mac_bytes_from_address(self._address)
         except ValueError as err:
             raise ControlNotReady(
                 f"Cannot derive the device key: {self._address} is not a MAC "
-                "address (local BLE control needs the real MAC, e.g. on a "
-                "Linux/BlueZ host, not a macOS per-app UUID)."
+                "address."
             ) from err
 
-        # Serialize command cycles: the grill handles one transient connection at
-        # a time, and concurrent cycles would race on the challenge counter.
+        # One transient connection at a time: concurrent cycles would race on
+        # the grill's challenge counter.
         async with self._lock:
             try:
                 async with asyncio.timeout(CONTROL_CONNECT_TIMEOUT):
@@ -159,33 +253,34 @@ class NinjaWoodfireControl:
                 raise
             except (TimeoutError, asyncio.TimeoutError) as err:
                 raise ControlNotReady(
-                    "Timed out talking to the grill over BLE (connect/challenge/"
-                    "write). The grill may be out of range or busy."
+                    "Timed out talking to the grill over Bluetooth. It may be out "
+                    "of range, or the Ninja app may be connected to it."
                 ) from err
             except Exception as err:  # noqa: BLE001 — surface any BLE stack error cleanly
-                raise ControlNotReady(f"BLE command failed: {err}") from err
+                raise ControlNotReady(f"Bluetooth command failed: {err}") from err
+
+        # The stop command reuses mode 1 (Grill), so tell it apart explicitly.
+        self._sent_woodfire = None if stop else woodfire
+        self._sent_at = time.monotonic()
+        self._notify()
 
     async def _run_command_cycle(
-        self,
-        mac: bytes,
-        mode: int,
-        temp_c: int,
-        seconds: int,
-        woodfire: bool,
+        self, mac: bytes, mode: int, temp_c: int, seconds: int, woodfire: bool
     ) -> None:
+        # Imported here so the module loads without the Bluetooth stack (tests).
         from bleak_retry_connector import (
             BleakClientWithServiceCache,
             establish_connection,
         )
+        from homeassistant.components import bluetooth
 
         device = bluetooth.async_ble_device_from_address(
             self._hass, self._address, connectable=True
         )
         if device is None:
             raise ControlNotReady(
-                "No connectable Bluetooth adapter is in range of the grill. "
-                "Local control needs an adapter that can make connections "
-                "(the passive advert scanner alone is not enough)."
+                "No Bluetooth adapter that can make connections is in range of "
+                "the grill."
             )
 
         counter_event = asyncio.Event()
@@ -197,7 +292,7 @@ class NinjaWoodfireControl:
                 counter_box["counter"] = header["counter"]
                 counter_event.set()
 
-        _LOGGER.debug("Control: connecting to %s for cook command", self._address)
+        _LOGGER.debug("Connecting to %s for a cook command", self._address)
         client = await establish_connection(
             BleakClientWithServiceCache, device, self._address
         )
@@ -206,11 +301,8 @@ class NinjaWoodfireControl:
             try:
                 await client.start_notify(GATT_NOTIFY_UUID, _on_notify)
             except Exception as err:  # noqa: BLE001 — notify is optional
-                _LOGGER.debug("Control: notify on b003 unavailable (%s); continuing", err)
+                _LOGGER.debug("Notify on b003 unavailable (%s); continuing", err)
 
-            # write1 (auth / fresh session). The challenge broadcast is triggered
-            # by enabling notifications and is stable for the connection, so it is
-            # safe to send write1 first and read the counter immediately after.
             await client.write_gatt_char(
                 GATT_WRITE_UUID, gatt_crypto.build_auth_write(mac), response=True
             )
@@ -220,26 +312,24 @@ class NinjaWoodfireControl:
                     await counter_event.wait()
             except (TimeoutError, asyncio.TimeoutError) as err:
                 raise ControlNotReady(
-                    "The grill did not send a challenge broadcast after connect, "
-                    "so the command cannot be authenticated."
+                    "The grill did not answer the connection with its challenge, "
+                    "so the command could not be sent."
                 ) from err
 
             counter = counter_box["counter"]
-            # Small spacing like the official app (~200ms-1s between writes).
-            await asyncio.sleep(0.2)
+            await asyncio.sleep(0.2)  # spacing like the official app
 
             write2 = gatt_crypto.build_cook_command(
                 mac, counter, mode=mode, temp_c=temp_c, seconds=seconds, woodfire=woodfire
             )
             _LOGGER.debug(
-                "Control: sending cook command mode=%s temp=%s secs=%s (echoing counter %s)",
-                mode, temp_c, seconds, counter.hex(),
+                "Sending cook command mode=%s temp=%s secs=%s woodfire=%s",
+                mode, temp_c, seconds, woodfire,
             )
             await client.write_gatt_char(GATT_WRITE_UUID, write2, response=True)
-            # Give the grill a moment to apply before we drop the link.
-            await asyncio.sleep(0.5)
+            await asyncio.sleep(0.5)  # let the grill apply before disconnecting
         finally:
             try:
                 await client.disconnect()
             except Exception as err:  # noqa: BLE001
-                _LOGGER.debug("Control: disconnect error (ignored): %s", err)
+                _LOGGER.debug("Disconnect error (ignored): %s", err)

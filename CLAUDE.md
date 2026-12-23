@@ -477,29 +477,32 @@ connectedToBluetooth / connectedToInternet / error
   `bluetooth.py` (passieve callback) → `crypto.py` (decrypt) →
   `advert_decode.py` (bit-fields) → `advert.py` (state-mapping) →
   `coordinator.py` (presence via advert-recency) → read-only entities.
-- Sensors + binary_sensors = read-only (advert). **Update 2026-07-07:** op
-  verzoek van de gebruiker is de control-laag alvast vooruitgebouwd zodat hij
-  klaarstaat zodra de GATT-write-crypto valt:
-  - `number.py` (Target Temperature) + `control.py` (NinjaWoodfireControl).
-  - **Update 2026-12-23:** `gatt_crypto.py` (pure Python) is geland én
-    `control.py` heeft nu het echte connect→notify→lees-counter→write1→write2→
-    disconnect-pad (counter-echo, zie KERNBEPERKING-HERZIEN). Dit zit **achter
-    een guard**: de optie `control_enabled` (default UIT, als switch "Local
-    control (experimental)"). Zolang uit raist `async_set_target_temperature`
-    nog steeds `ControlNotReady` met duidelijke HA-melding. Aanzetten =
-    daadwerkelijk commando's over BLE sturen. **✅ Ook vanuit HA live bevestigd
-    (23-12-2026):** switch aan + Target Temperature wijzigen tijdens een lopende
-    cook → grill nam de nieuwe temp over (BlueZ op de HA-host, actief scannen
-    aan). Guard blijft voorlopig default UIT: alleen temp-wijzigen is gedekt,
-    nog geen stop/start.
-    `async_set_target_temperature` behoudt de huidige cook-mode/-duur en wijzigt
-    alleen de temp; idle grill → nette `ControlNotReady` (start eerst een cook).
-  - **Update 2026-08-22:** `switch.py` (`switch.ninja_woodfire_connect`) is
-    inmiddels wél toegevoegd, door een andere bijdrage — een aan/uit-toggle
-    voor connectie-tracking (scan aan/uit), geen GATT-write-commando. Staat
-    los van de hierboven genoemde control-laag/crypto-afhankelijkheid.
-- Nog NIET aangemaakt (pas zinvol ná de GATT-write-crypto): `select.py`
-  (cook mode), `button.py` (power/start-stop), `time.py` (timer).
+- **Bediening (sinds 23-12-2026, altijd aan, geen guard meer):** `control.py`
+  (`NinjaWoodfireControl`, gedeeld via `coordinator.control`) stuurt één en
+  hetzelfde cook-commando (mode/temp/seconds/woodfire) via een korte GATT-cyclus
+  (counter-echo, `gatt_crypto.py`). Twee regimes:
+  - **Grill cookt** (advert mode ≠ 0): mode/temp/tijd/woodfire wijzigen wordt
+    direct verstuurd; de overige waarden komen uit de live state.
+  - **Grill idle**: wijzigingen gaan alleen naar een in-memory **cook plan**;
+    pas "Start Cook" (button) of de actie `ninja_woodfire.start_cook` verstuurt.
+  - **Stop** = het app-stopcommando: mode 1, temp 0, seconds 0 (uit
+    `extStopCook`). Let op: mode 1 is óók Grill — stop wordt expliciet
+    onderscheiden (`stop=True`), niet aan de mode herkend.
+  - Woodfire zit niet in de broadcast: `control` onthoudt wat HA het laatst
+    stuurde (vergeten na >60 s idle).
+- Entiteiten: `select.py` (Cook Mode), `number.py` (Target Temperature, Cook
+  Time), `switch.py` (Woodfire + Connect-scantoggle), `button.py` (Start/Stop
+  Cook), sensors (State afgeleid uit mode: Off/Idle/Cooking, Grill Temperature,
+  Time Remaining, probe-waarden), binary_sensors (Connected, probe plugged).
+  Verwijderde entiteiten (altijd leeg want niet in de broadcast, of dubbel met
+  een control) worden bij setup uit het entity registry gehaald
+  (`_REMOVED_ENTITY_KEYS` in `__init__.py`).
+- **Firmware-mode-nummering** (commando én advert header[3], `const.COOK_MODES`):
+  1 Grill, 2 Smoke, 3 Air Crisp, 4 Bake, 5 Roast, 6 Broil, 7 Dehydrate,
+  8 Reheat (afgeleid uit de app-vertaaltabel; Dehydrate=7 live bevestigd).
+- Niet in de broadcast (dus geen sensor): deksel, woodfire-status, preheat vs
+  cooking, voortgang %, foutcode, probe-2-temperatuur. Die header-velden zijn
+  nooit ontcijferd.
 - `commands.py`, `grillcore_native.py`, de map `lib/`: blijven verwijderd
   (waren voor een oude GATT-connect-aanpak). Niet opnieuw aanmaken.
 

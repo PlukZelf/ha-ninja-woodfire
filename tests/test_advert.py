@@ -72,6 +72,7 @@ def test_build_state_from_halves_populates_state() -> None:
     assert state.probe1.current_temp_c == fields["header"][15]
     assert state.probe1.desired_temp_c == fields["probes"][0][7]
     assert state.cook_mode in (
-        "NotSet", "Grill", "AirCrisp", "Roast", "Bake",
-        "Broil", "Smoke", "Dehydrate", "MaxRoast", "SlowCook",
+        "NotSet", "Grill", "Smoke", "Air Crisp", "Bake",
+        "Roast", "Broil", "Dehydrate", "Reheat",
     )
+    assert state.state == ("Cooking" if state.cook_mode_index else "Idle")

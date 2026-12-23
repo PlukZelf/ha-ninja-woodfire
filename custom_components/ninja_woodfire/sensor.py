@@ -11,7 +11,7 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import UnitOfTemperature, UnitOfTime, PERCENTAGE
+from homeassistant.const import UnitOfTemperature, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -28,20 +28,14 @@ class NinjaSensorDescription(SensorEntityDescription):
 
 
 SENSOR_DESCRIPTIONS: tuple[NinjaSensorDescription, ...] = (
-    # State
     NinjaSensorDescription(
         key="state",
         name="State",
-        value_fn=lambda s: s.state,
+        device_class=SensorDeviceClass.ENUM,
+        options=["Off", "Idle", "Cooking"],
+        value_fn=lambda s: s.state if s.state in ("Idle", "Cooking") else None,
         icon="mdi:grill",
     ),
-    NinjaSensorDescription(
-        key="cook_mode",
-        name="Cook Mode",
-        value_fn=lambda s: s.cook_mode,
-        icon="mdi:food",
-    ),
-    # Oven temperatures
     NinjaSensorDescription(
         key="oven_current_temp",
         name="Grill Temperature",
@@ -51,48 +45,14 @@ SENSOR_DESCRIPTIONS: tuple[NinjaSensorDescription, ...] = (
         value_fn=lambda s: s.oven_current_temp_c or None,
     ),
     NinjaSensorDescription(
-        key="oven_target_temp",
-        name="Target Temperature",
-        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
-        device_class=SensorDeviceClass.TEMPERATURE,
-        state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda s: s.oven_desired_temp_c or None,
-    ),
-    # Timer
-    NinjaSensorDescription(
         key="time_left",
         name="Time Remaining",
         # Bare duration-in-seconds (no state_class/precision) so the
         # frontend renders H:MM:SS instead of a raw number.
         native_unit_of_measurement=UnitOfTime.SECONDS,
         device_class=SensorDeviceClass.DURATION,
-        value_fn=lambda s: s.oven_time_left_s or None,
+        value_fn=lambda s: s.oven_time_left_s if s.cook_mode_index else None,
     ),
-    NinjaSensorDescription(
-        key="time_set",
-        name="Cook Duration",
-        native_unit_of_measurement=UnitOfTime.SECONDS,
-        device_class=SensorDeviceClass.DURATION,
-        value_fn=lambda s: s.oven_time_set_s or None,
-    ),
-    # Progress
-    NinjaSensorDescription(
-        key="cook_progress",
-        name="Cook Progress",
-        native_unit_of_measurement=PERCENTAGE,
-        state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda s: s.cook_progress or None,
-        icon="mdi:progress-clock",
-    ),
-    NinjaSensorDescription(
-        key="preheat_progress",
-        name="Preheat Progress",
-        native_unit_of_measurement=PERCENTAGE,
-        state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda s: s.preheat_progress or None,
-        icon="mdi:thermometer-chevron-up",
-    ),
-    # Probe 1
     NinjaSensorDescription(
         key="probe1_temp",
         name="Probe 1 Temperature",
@@ -106,36 +66,16 @@ SENSOR_DESCRIPTIONS: tuple[NinjaSensorDescription, ...] = (
         name="Probe 1 Target",
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         device_class=SensorDeviceClass.TEMPERATURE,
-        state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda s: s.probe1.desired_temp_c if s.probe1.active else None,
-    ),
-    # Probe 2
-    NinjaSensorDescription(
-        key="probe2_temp",
-        name="Probe 2 Temperature",
-        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
-        device_class=SensorDeviceClass.TEMPERATURE,
-        state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda s: s.probe2.current_temp_c if s.probe2.plugged_in else None,
     ),
     NinjaSensorDescription(
         key="probe2_target",
         name="Probe 2 Target",
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         device_class=SensorDeviceClass.TEMPERATURE,
-        state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda s: s.probe2.desired_temp_c if s.probe2.active else None,
     ),
-    # Error code
-    NinjaSensorDescription(
-        key="error_code",
-        name="Error Code",
-        value_fn=lambda s: s.error if s.error else None,
-        icon="mdi:alert-circle",
-        entity_registry_enabled_default=False,
-    ),
 )
-
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -170,6 +110,8 @@ class NinjaWoodfireSensor(CoordinatorEntity[NinjaWoodfireCoordinator], SensorEnt
 
     @property
     def native_value(self) -> float | int | str | None:
+        if self.entity_description.key == "state" and not self.coordinator.is_recently_seen:
+            return "Off"
         if self.coordinator.data is None:
             return None
         return self.entity_description.value_fn(self.coordinator.data)

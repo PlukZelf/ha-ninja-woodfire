@@ -1,26 +1,25 @@
-"""Number entities for Ninja Woodfire (control path).
+"""Number entities: target temperature and cook time.
 
-Currently one entity: the target (desired) oven temperature. It READS the live
-value from the passive advertisement coordinator, and SETTING it delegates to
-``NinjaWoodfireControl`` (the local-BLE GATT command path, which preserves the
-current cook mode/duration and changes only the temperature). The command path
-is fully implemented but gated behind the ``control_enabled`` option (default
-OFF); while disabled a set attempt raises ``ControlNotReady``, which HA surfaces
-as a clear error. See ``control.py``.
+While the grill cooks they show and change the running cook. While it is idle
+they show and change the cook plan used by "Start cook".
 """
 
 from __future__ import annotations
 
 from homeassistant.components.number import NumberEntity, NumberMode
-from homeassistant.const import UnitOfTemperature
+from homeassistant.const import UnitOfTemperature, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import NinjaWoodfireConfigEntry
-from .const import DOMAIN
-from .control import NinjaWoodfireControl, TEMP_MAX_C, TEMP_MIN_C, TEMP_STEP_C
-from .coordinator import NinjaWoodfireCoordinator
+from .control import (
+    DURATION_MAX_MIN,
+    DURATION_MIN_MIN,
+    TEMP_MAX_C,
+    TEMP_MIN_C,
+    TEMP_STEP_C,
+)
+from .entity import NinjaControlEntity
 
 
 async def async_setup_entry(
@@ -28,17 +27,11 @@ async def async_setup_entry(
     entry: NinjaWoodfireConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    coordinator: NinjaWoodfireCoordinator = entry.runtime_data
-    control = NinjaWoodfireControl(hass, coordinator, entry)
-    async_add_entities([NinjaTargetTemperature(coordinator, control)])
+    coordinator = entry.runtime_data
+    async_add_entities([NinjaTargetTemperature(coordinator), NinjaCookTime(coordinator)])
 
 
-class NinjaTargetTemperature(
-    CoordinatorEntity[NinjaWoodfireCoordinator], NumberEntity
-):
-    """Target oven temperature: reads live state, writes via local-BLE control."""
-
-    _attr_has_entity_name = True
+class NinjaTargetTemperature(NinjaControlEntity, NumberEntity):
     _attr_name = "Target Temperature"
     _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
     _attr_native_min_value = TEMP_MIN_C
@@ -47,33 +40,38 @@ class NinjaTargetTemperature(
     _attr_mode = NumberMode.BOX
     _attr_icon = "mdi:thermometer"
 
-    def __init__(
-        self,
-        coordinator: NinjaWoodfireCoordinator,
-        control: NinjaWoodfireControl,
-    ) -> None:
-        super().__init__(coordinator)
-        self._control = control
-        self._attr_unique_id = f"{coordinator.address}_set_target_temp"
-        self._attr_device_info = {
-            "identifiers": {(DOMAIN, coordinator.address)},
-            "name": coordinator.device_name,
-            "manufacturer": "Ninja",
-            "model": "Woodfire Pro",
-        }
+    def __init__(self, coordinator) -> None:
+        # Same unique_id as earlier versions, so the entity keeps its history.
+        super().__init__(coordinator, "set_target_temp")
 
     @property
     def native_value(self) -> float | None:
-        """The grill's current target temperature, read from advertisements."""
-        if self.coordinator.data is None:
-            return None
-        return self.coordinator.data.oven_desired_temp_c or None
+        if self.control.is_cooking:
+            return self.coordinator.data.oven_desired_temp_c or None
+        return self.control.plan.temp_c
 
     async def async_set_native_value(self, value: float) -> None:
-        """Send a new target temperature to the grill over local BLE.
+        await self.control.async_set_temperature(int(value))
 
-        Delegates to the control path, which preserves the current cook and
-        changes only the temperature. Raises ``ControlNotReady`` (surfaced by HA
-        as an error) when control is disabled or the grill is idle.
-        """
-        await self._control.async_set_target_temperature(int(value))
+
+class NinjaCookTime(NinjaControlEntity, NumberEntity):
+    _attr_name = "Cook Time"
+    _attr_native_unit_of_measurement = UnitOfTime.MINUTES
+    _attr_native_min_value = DURATION_MIN_MIN
+    _attr_native_max_value = DURATION_MAX_MIN
+    _attr_native_step = 1
+    _attr_mode = NumberMode.BOX
+    _attr_icon = "mdi:timer-outline"
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "cook_time")
+
+    @property
+    def native_value(self) -> float | None:
+        if self.control.is_cooking:
+            seconds = self.coordinator.data.oven_time_set_s
+            return round(seconds / 60) if seconds else None
+        return self.control.plan.minutes
+
+    async def async_set_native_value(self, value: float) -> None:
+        await self.control.async_set_duration(int(value))

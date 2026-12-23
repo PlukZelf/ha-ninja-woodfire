@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import time
 from datetime import timedelta
+from typing import TYPE_CHECKING
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
@@ -21,6 +22,9 @@ from .const import DOMAIN, UPDATE_INTERVAL
 from .crypto import decode_advert_half
 from .advert_decode import decode
 from .protocol import NinjaState
+
+if TYPE_CHECKING:
+    from .control import NinjaWoodfireControl
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -61,6 +65,8 @@ class NinjaWoodfireCoordinator(DataUpdateCoordinator[NinjaState]):
         self._single_half_streak = 0
         self._issue_active = False
         self._connect_enabled = connect_enabled
+        # Set by __init__.async_setup_entry; shared by all control entities.
+        self.control: NinjaWoodfireControl
 
     @property
     def device_name(self) -> str:

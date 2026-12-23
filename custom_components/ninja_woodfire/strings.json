@@ -35,5 +35,47 @@
       "title": "Active Bluetooth scanning required for {name}",
       "description": "The Ninja Woodfire grill sends half of its status in a BLE scan response, which is only transmitted when the Bluetooth adapter uses active scanning. Home Assistant is currently only receiving partial advertisements, so the grill's state cannot be decoded.\n\nTo fix this: go to **Settings → Devices & Services → Bluetooth**, click **Configure** on your Bluetooth adapter, and set **Scanning mode** to **Active**. If the grill is received through an ESPHome Bluetooth proxy, enable active scanning in that proxy's configuration instead."
     }
+  },
+  "services": {
+    "start_cook": {
+      "name": "Start cook",
+      "description": "Start a cook on the grill over Bluetooth.",
+      "fields": {
+        "device_id": {
+          "name": "Grill",
+          "description": "The grill to start. Optional when only one grill is set up."
+        },
+        "mode": {
+          "name": "Cook mode",
+          "description": "The cook mode."
+        },
+        "temperature": {
+          "name": "Temperature",
+          "description": "Target temperature in °C."
+        },
+        "duration": {
+          "name": "Cook time",
+          "description": "Cook time in minutes."
+        },
+        "woodfire": {
+          "name": "Woodfire",
+          "description": "Add wood smoke flavour."
+        }
+      }
+    }
+  },
+  "selector": {
+    "cook_mode": {
+      "options": {
+        "grill": "Grill",
+        "smoke": "Smoke",
+        "air_crisp": "Air Crisp",
+        "bake": "Bake",
+        "roast": "Roast",
+        "broil": "Broil",
+        "dehydrate": "Dehydrate",
+        "reheat": "Reheat"
+      }
+    }
   }
 }

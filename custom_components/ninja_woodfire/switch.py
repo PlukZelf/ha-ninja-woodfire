@@ -1,4 +1,4 @@
-"""Switch entities for Ninja Woodfire connection control."""
+"""Switch entities: woodfire, and the connection-tracking toggle."""
 
 from __future__ import annotations
 
@@ -9,8 +9,9 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import NinjaWoodfireConfigEntry
-from .const import CONF_CONNECT_ENABLED, CONF_CONTROL_ENABLED, DOMAIN
+from .const import CONF_CONNECT_ENABLED, DOMAIN
 from .coordinator import NinjaWoodfireCoordinator
+from .entity import NinjaControlEntity
 
 
 async def async_setup_entry(
@@ -22,7 +23,7 @@ async def async_setup_entry(
     async_add_entities(
         [
             NinjaConnectSwitch(coordinator, entry),
-            NinjaControlSwitch(coordinator, entry),
+            NinjaWoodfireSwitch(coordinator),
         ]
     )
 
@@ -36,6 +37,7 @@ class NinjaConnectSwitch(
     _attr_has_entity_name = True
     _attr_name = "Connect"
     _attr_icon = "mdi:bluetooth-connect"
+    _attr_entity_category = EntityCategory.CONFIG
 
     def __init__(
         self,
@@ -71,53 +73,26 @@ class NinjaConnectSwitch(
         )
 
 
-class NinjaControlSwitch(
-    CoordinatorEntity[NinjaWoodfireCoordinator],
-    SwitchEntity,
-):
-    """Enable the experimental local-BLE command path (set target temp, etc).
+class NinjaWoodfireSwitch(NinjaControlEntity, SwitchEntity):
+    """Woodfire (smoke flavour) for the running cook, or for the cook plan.
 
-    Defaults OFF. The counter-echo command mechanism is confirmed live (Mac and
-    HA/BlueZ, 2026-12-23), but control is still limited (target temperature
-    only), so this stays a deliberate opt-in. While off, commands raise
-    ControlNotReady. Turning it on lets Home Assistant send real cook commands
-    over BLE.
+    The grill does not report this flag in its broadcasts, so during a cook
+    started on the grill itself the state is unknown until Home Assistant sends
+    a command.
     """
 
-    _attr_has_entity_name = True
-    _attr_name = "Local control (experimental)"
-    _attr_icon = "mdi:bluetooth-settings"
-    _attr_entity_category = EntityCategory.CONFIG
+    _attr_name = "Woodfire"
+    _attr_icon = "mdi:fire"
 
-    def __init__(
-        self,
-        coordinator: NinjaWoodfireCoordinator,
-        entry: NinjaWoodfireConfigEntry,
-    ) -> None:
-        super().__init__(coordinator)
-        self._entry = entry
-        self._attr_unique_id = f"{coordinator.address}_control_enabled"
-        self._attr_device_info = {
-            "identifiers": {(DOMAIN, coordinator.address)},
-            "name": coordinator.device_name,
-            "manufacturer": "Ninja",
-            "model": "Woodfire Pro",
-        }
+    def __init__(self, coordinator: NinjaWoodfireCoordinator) -> None:
+        super().__init__(coordinator, "woodfire")
 
     @property
-    def is_on(self) -> bool:
-        return bool(self._entry.options.get(CONF_CONTROL_ENABLED, False))
+    def is_on(self) -> bool | None:
+        return self.control.woodfire
 
     async def async_turn_on(self, **kwargs: object) -> None:
-        self.hass.config_entries.async_update_entry(
-            self._entry,
-            options={**self._entry.options, CONF_CONTROL_ENABLED: True},
-        )
-        self.async_write_ha_state()
+        await self.control.async_set_woodfire(True)
 
     async def async_turn_off(self, **kwargs: object) -> None:
-        self.hass.config_entries.async_update_entry(
-            self._entry,
-            options={**self._entry.options, CONF_CONTROL_ENABLED: False},
-        )
-        self.async_write_ha_state()
+        await self.control.async_set_woodfire(False)

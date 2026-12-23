@@ -1,0 +1,41 @@
+start_cook:
+  fields:
+    device_id:
+      required: false
+      selector:
+        device:
+          integration: ninja_woodfire
+    mode:
+      required: true
+      selector:
+        select:
+          translation_key: cook_mode
+          options:
+            - "grill"
+            - "smoke"
+            - "air_crisp"
+            - "bake"
+            - "roast"
+            - "broil"
+            - "dehydrate"
+            - "reheat"
+    temperature:
+      required: true
+      selector:
+        number:
+          min: 40
+          max: 260
+          step: 5
+          unit_of_measurement: "°C"
+    duration:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 1440
+          unit_of_measurement: "min"
+    woodfire:
+      required: false
+      default: false
+      selector:
+        boolean:

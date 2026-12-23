@@ -33,19 +33,6 @@ BINARY_SENSOR_DESCRIPTIONS: tuple[NinjaBinarySensorDescription, ...] = (
         value_fn=lambda s: s.connected,
     ),
     NinjaBinarySensorDescription(
-        key="lid_open",
-        name="Lid",
-        device_class=BinarySensorDeviceClass.OPENING,
-        value_fn=lambda s: s.lid_open,
-    ),
-    NinjaBinarySensorDescription(
-        key="wood_fire",
-        name="Woodfire Active",
-        device_class=BinarySensorDeviceClass.RUNNING,
-        value_fn=lambda s: s.wood_fire,
-        icon="mdi:fire",
-    ),
-    NinjaBinarySensorDescription(
         key="probe1_plugged",
         name="Probe 1 Connected",
         device_class=BinarySensorDeviceClass.PLUG,
@@ -57,21 +44,9 @@ BINARY_SENSOR_DESCRIPTIONS: tuple[NinjaBinarySensorDescription, ...] = (
         device_class=BinarySensorDeviceClass.PLUG,
         value_fn=lambda s: s.probe2.plugged_in,
     ),
-    NinjaBinarySensorDescription(
-        key="cooking",
-        name="Cooking",
-        device_class=BinarySensorDeviceClass.RUNNING,
-        value_fn=lambda s: s.state == "Cooking",
-        icon="mdi:grill",
-    ),
-    NinjaBinarySensorDescription(
-        key="preheating",
-        name="Preheating",
-        device_class=BinarySensorDeviceClass.RUNNING,
-        value_fn=lambda s: s.state == "Preheating",
-        icon="mdi:thermometer-chevron-up",
-    ),
 )
+
+# and "cooking" is now the State sensor. Cleaned up on setup, see __init__.py.
 
 
 async def async_setup_entry(

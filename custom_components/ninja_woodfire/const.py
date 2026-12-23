@@ -19,17 +19,34 @@ COMPANY_ID = 0x0C4F
 CONF_ADDRESS = "address"
 CONF_NAME = "name"
 CONF_CONNECT_ENABLED = "connect_enabled"
-# Experimental: enable the local-BLE GATT command path (set target temp, etc).
-# Defaults OFF (opt-in). The counter-echo command mechanism is live-confirmed
-# (Mac + HA/BlueZ, 2026-12-23); control is still limited to target temperature.
-CONF_CONTROL_ENABLED = "control_enabled"
 
 # Control path tuning.
 CONTROL_COUNTER_TIMEOUT = 6.0   # seconds to wait for the challenge broadcast
 CONTROL_CONNECT_TIMEOUT = 20.0  # seconds for the whole connect+command cycle
-# Fallback cook duration (seconds) when live state has none; only used if the
-# grill is already cooking but reports no set/remaining time.
-CONTROL_DEFAULT_COOK_SECONDS = 3600
+
+# Cook modes by the grill's own number (used in commands and in the advert
+# header). Derived from the official app's mode translation table.
+COOK_MODES: dict[int, str] = {
+    1: "Grill",
+    2: "Smoke",
+    3: "Air Crisp",
+    4: "Bake",
+    5: "Roast",
+    6: "Broil",
+    7: "Dehydrate",
+    8: "Reheat",
+}
+# Slugs for the start_cook action.
+COOK_MODE_SLUGS: dict[str, int] = {
+    name.lower().replace(" ", "_"): number for number, name in COOK_MODES.items()
+}
+# The app ends a cook by sending mode 1 with temperature 0 and duration 0.
+STOP_MODE = 1
+
+# Cook plan defaults (used by "Start cook" until changed).
+DEFAULT_PLAN_MODE = 1  # Grill
+DEFAULT_PLAN_TEMP_C = 200
+DEFAULT_PLAN_MINUTES = 30
 
 # Heartbeat interval (seconds): how often the coordinator re-evaluates the
 # "recently seen" flag. The grill advertises every few seconds, so a short
