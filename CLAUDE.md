@@ -7,7 +7,7 @@ Geen cloud, geen Ninja account. GitHub: https://github.com/PlukZelf/ha-ninja-woo
 ## Omgeving
 - HA Core 2026.6.4 / OS 18.0 / Supervisor 2026.06.2
 - HA host: 192.168.10.100 (ARM64, aarch64-linux-musl)
-- Apparaat MAC: (geredigeerd — zie lokale, gitignored `ENVIRONMENT.md`) | BLE naam: NCEU0ce5a3198052
+- Apparaat MAC: (geredigeerd — zie lokale, gitignored `ENVIRONMENT.md`) | BLE naam: `NCEU<mac-hex>` (geredigeerd — zie `ENVIRONMENT.md`)
 - Android testtelefoon: Pixel 7a (42161JEHN02729), USB debugging aan
 - Mac dev: macOS 11, Python 3.13, Java 10
 
@@ -448,7 +448,7 @@ krijgen (niet HA/Linux-specifiek, dus relevant voor toekomstig macOS-dev-werk):
   (de app die het proces start, bv. VS Code) aanzetten.
 - **macOS/CoreBluetooth geeft nooit het echte BLE MAC-adres aan apps**
   (privacy-feature) — `device.address` is een per-app gegenereerde UUID, dus
-  filteren op het MAC-adres uit dit document (`0C:E5:A3:19:80:52`) werkt hier
+  filteren op het MAC-adres van de grill (zie `ENVIRONMENT.md`) werkt hier
   nooit. Matchen moet op `local_name` (`NCEU*`) of manufacturer-data
   company id (0x0C4F/3151).
 - **Geen company-ID-collision op dit macOS-CoreBluetooth-scanpad**: de
