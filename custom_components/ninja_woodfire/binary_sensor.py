@@ -33,6 +33,12 @@ BINARY_SENSOR_DESCRIPTIONS: tuple[NinjaBinarySensorDescription, ...] = (
         value_fn=lambda s: s.connected,
     ),
     NinjaBinarySensorDescription(
+        key="lid_open",
+        name="Lid",
+        device_class=BinarySensorDeviceClass.OPENING,
+        value_fn=lambda s: s.lid_open,
+    ),
+    NinjaBinarySensorDescription(
         key="probe1_plugged",
         name="Probe 1 Connected",
         device_class=BinarySensorDeviceClass.PLUG,
@@ -46,7 +52,6 @@ BINARY_SENSOR_DESCRIPTIONS: tuple[NinjaBinarySensorDescription, ...] = (
     ),
 )
 
-# and "cooking" is now the State sensor. Cleaned up on setup, see __init__.py.
 
 
 async def async_setup_entry(

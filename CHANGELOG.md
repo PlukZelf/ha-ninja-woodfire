@@ -4,6 +4,26 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog, and this project intends to follow semantic versioning once releases begin.
 
+## 0.4.0
+
+### Added
+
+- State sensor shows the cook phase: `Preheating`, `Add food` (at temperature,
+  waiting for the lid to open) and `Cooking`, besides `Off` and `Idle`.
+- Lid binary sensor (on while the lid is open).
+
+### Changed
+
+- The Woodfire switch can only be changed while the grill is idle, matching
+  the grill itself, which refuses a woodfire change during a cook.
+
+### Fixed
+
+- Changing temperature, mode or woodfire during a cook no longer restarts the
+  grill's timer; the time that is left is kept.
+- Grill Temperature was shown in °C but the grill reports it in °F; it is now
+  read as °F and converted to your unit.
+
 ## 0.3.0
 
 ### Added

@@ -75,4 +75,14 @@ def test_build_state_from_halves_populates_state() -> None:
         "NotSet", "Grill", "Smoke", "Air Crisp", "Bake",
         "Roast", "Broil", "Dehydrate", "Reheat",
     )
-    assert state.state == ("Cooking" if state.cook_mode_index else "Idle")
+    h = fields["header"]
+    if not state.cook_mode_index:
+        expected_state = "Idle"
+    elif h[4] == 3:
+        expected_state = "Preheating"
+    elif h[17]:
+        expected_state = "Add food"
+    else:
+        expected_state = "Cooking"
+    assert state.state == expected_state
+    assert state.lid_open == bool(h[10])

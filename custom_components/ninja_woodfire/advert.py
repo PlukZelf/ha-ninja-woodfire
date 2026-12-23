@@ -14,6 +14,9 @@ _LOGGER = logging.getLogger(__name__)
 # Cook mode by the grill's own number (header field 3); 0 = no cook.
 COOK_MODE_BY_INDEX = {0: "NotSet", **COOK_MODES}
 
+# Cook phase values of header[4].
+PHASE_PREHEATING = 3
+
 # Expected encrypted half lengths.
 HALF1_LEN = 20
 HALF2_LEN = 23
@@ -57,9 +60,20 @@ def build_state_from_halves(half1: bytes, half2: bytes) -> NinjaState:
     # the control path reuses the raw ordinal to preserve the current mode.
     state.cook_mode_index = int(header[3])
     state.cook_mode = COOK_MODE_BY_INDEX.get(header[3], "NotSet")
-    # The broadcast has no confirmed state field; a set cook mode means a cook
-    # is running (preheating and cooking are not told apart).
-    state.state = "Cooking" if state.cook_mode_index else "Idle"
+    # Cook phase (header[4]): 3 = preheating, 4 = at temperature / cooking.
+    # header[17] is set while the grill shows "add food" (preheat done, timer
+    # waits for the lid to open). header[10] is set while the lid is open.
+    # Confirmed live on a Grill cook; the timer only starts when the lid opens.
+    phase = int(header[4])
+    state.lid_open = bool(header[10])
+    if not state.cook_mode_index:
+        state.state = "Idle"
+    elif phase == PHASE_PREHEATING:
+        state.state = "Preheating"
+    elif header[17]:
+        state.state = "Add food"
+    else:
+        state.state = "Cooking"
 
     # Oven / timer / temps.
     state.oven_time_left_s = header[13]

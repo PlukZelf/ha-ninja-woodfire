@@ -30,7 +30,8 @@ In this document the grill's Bluetooth address is written as `AA:BB:CC:DD:EE:FF`
 
 | Entity | Entity ID (device "Ninja Woodfire") | Type |
 |---|---|---|
-| State | `sensor.ninja_woodfire_state` | Sensor (enum: Off, Idle, Cooking) |
+| State | `sensor.ninja_woodfire_state` | Sensor (enum: Off, Idle, Preheating, Add food, Cooking) |
+| Lid | `binary_sensor.ninja_woodfire_lid` | Binary sensor (opening) |
 | Grill Temperature | `sensor.ninja_woodfire_grill_temperature` | Sensor, °C |
 | Time Remaining | `sensor.ninja_woodfire_time_remaining` | Sensor, duration |
 | Probe 1 Temperature | `sensor.ninja_woodfire_probe_1_temperature` | Sensor, °C |
@@ -107,11 +108,11 @@ General preconditions, unless a test says otherwise:
 - The integration is installed and set up for one grill.
 - The grill is switched on and within range of the Bluetooth adapter.
 - The Ninja app is closed.
-- **Idle** means the grill is switched on with no cook running (State = `Idle`). **Cooking** means a cook is running, including preheating (State = `Cooking`).
+- **Idle** means the grill is switched on with no cook running (State = `Idle`). **Cooking** means a cook is running: State is `Preheating`, `Add food` or `Cooking`. The controls treat all three the same.
 
 Each command from Home Assistant takes a few seconds (connect, send, disconnect). Allow up to about 20 seconds before judging a result, and up to about 30 seconds for sensors to follow.
 
-> **Preheating:** preheating is currently reported as `Cooking`. A separate preheat state is being investigated. Where this plan says "Cooking", a grill that is preheating counts too.
+> **Cook phases:** after a start the grill preheats (`Preheating`), beeps and shows "add food" when it reaches temperature (`Add food`), and starts the cook timer when you open the lid (`Cooking`). Where this plan says "Cooking", the first two phases count too unless a test says otherwise.
 
 ### 3.1 Installation and upgrade (INST)
 
@@ -239,11 +240,17 @@ Each command from Home Assistant takes a few seconds (connect, send, disconnect)
 - Steps: Look at State.
 - Expected: `Idle`.
 
-**MON-2 — State: Cooking (and preheating)**
+**MON-2 — State: Preheating, Add food, Cooking**
 
 - Preconditions: Grill idle.
-- Steps: Start a cook on the grill itself (for example Bake, low temperature). Watch State during preheat and during the cook.
-- Expected: State changes to `Cooking` within about 30 seconds, and stays `Cooking` during preheating and cooking. (Preheating is currently reported as `Cooking`; a separate preheat state is being investigated.)
+- Steps: Start a cook on the grill itself (for example Grill or Bake). Watch State and Time Remaining. When the grill beeps and shows "add food", open the lid, put food in and close it.
+- Expected: State shows `Preheating` within about 30 seconds and Time Remaining stays at the full cook time. When the grill shows "add food", State becomes `Add food`. When the lid opens, State becomes `Cooking` and Time Remaining starts counting down.
+
+**MON-2b — Lid**
+
+- Preconditions: Grill cooking.
+- Steps: Open the lid for about 5 seconds, then close it.
+- Expected: Lid turns on while the lid is open and off again after closing. Note how long the grill reports it open.
 
 **MON-3 — State: Off**
 
@@ -295,7 +302,7 @@ Each command from Home Assistant takes a few seconds (connect, send, disconnect)
 
 - Preconditions: none.
 - Steps: Check the device page.
-- Expected: There are no entities for lid open/closed, woodfire status reported by the grill, preheating versus cooking, cook progress, error codes or the probe 2 temperature. This is a limitation of what the grill broadcasts, not a failure.
+- Expected: There are no entities for woodfire status reported by the grill, cook progress, error codes or the probe 2 temperature. This is a limitation of what the grill broadcasts, not a failure.
 
 **MON-11 — Values after the grill goes away**
 
@@ -397,17 +404,17 @@ Preconditions for all CTRL tests: a cook is running (started from Home Assistant
 **CTRL-1 — Change Target Temperature**
 
 - Steps: Set Target Temperature to 160.
-- Expected: Within a few seconds the grill's target changes to 160 °C. Cook Mode stays Bake and Cook Time stays 30 minutes. Target Temperature shows 160 once the broadcast follows. Note whether the grill's timer keeps counting down or starts again from the full cook time.
+- Expected: Within a few seconds the grill's target changes to 160 °C. Cook Mode stays Bake and Cook Time stays 30 minutes. Target Temperature shows 160 once the broadcast follows. The grill's timer keeps counting down from the time that was left; it does not restart from the full cook time.
 
 **CTRL-2 — Change Cook Time**
 
 - Steps: Set Cook Time to 45.
 - Expected: The grill's cook time changes to 45 minutes. Mode and target temperature stay the same. Cook Time shows 45 and Time Remaining follows.
 
-**CTRL-3 — Change Woodfire**
+**CTRL-3 — Woodfire during a cook is refused**
 
-- Steps: Turn Woodfire on, then off again.
-- Expected: The grill's woodfire indication follows each change. Mode, temperature and cook time stay the same. The Woodfire switch shows the value sent.
+- Steps: Try to turn Woodfire on (or off) while the grill is cooking.
+- Expected: Home Assistant shows an error that woodfire can only be chosen before a cook starts. Nothing is sent; the grill keeps cooking unchanged. (The grill itself also refuses this: pressing its woodfire button during a cook gives an error beep.)
 
 **CTRL-4 — Change Cook Mode mid-cook**
 
@@ -679,7 +686,8 @@ Report header: integration version ____ · Home Assistant version ____ · instal
 | DISC-8 | Repair fixed by active scanning | | |
 | DISC-9 | Repair cleared by Connect off | | |
 | MON-1 | State Idle | | |
-| MON-2 | State Cooking / preheating | | |
+| MON-2 | State Preheating / Add food / Cooking | | |
+| MON-2b | Lid | | |
 | MON-3 | State Off | | |
 | MON-4 | Grill Temperature | | |
 | MON-5 | Time Remaining | | |

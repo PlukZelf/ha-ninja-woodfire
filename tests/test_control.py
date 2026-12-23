@@ -165,3 +165,29 @@ def test_stop_forgets_woodfire():
     control._coordinator.data.cook_mode_index = 1
     run(control.async_stop_cook())
     assert control.woodfire is None
+
+
+def test_change_during_cook_keeps_the_time_left():
+    """The grill takes the seconds as a new timer: send the time left."""
+    control, cycle = _make(mode_index=1, temp=204, time_set=21600)
+    control._coordinator.data.oven_time_left_s = 20990
+
+    run(control.async_set_temperature(230))
+
+    assert _sent(cycle) == [(1, 230, 20990, False)]
+
+
+def test_cook_time_change_sets_a_new_countdown():
+    control, cycle = _make(mode_index=1, temp=204, time_set=21600)
+    control._coordinator.data.oven_time_left_s = 20990
+
+    run(control.async_set_duration(90))
+
+    assert _sent(cycle) == [(1, 204, 5400, False)]
+
+
+def test_woodfire_change_refused_during_cook():
+    control, cycle = _make(mode_index=1, temp=204, time_set=21600)
+    with pytest.raises(ControlNotReady):
+        run(control.async_set_woodfire(True))
+    assert _sent(cycle) == []

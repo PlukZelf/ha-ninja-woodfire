@@ -500,9 +500,15 @@ connectedToBluetooth / connectedToInternet / error
 - **Firmware-mode-nummering** (commando én advert header[3], `const.COOK_MODES`):
   1 Grill, 2 Smoke, 3 Air Crisp, 4 Bake, 5 Roast, 6 Broil, 7 Dehydrate,
   8 Reheat (afgeleid uit de app-vertaaltabel; Dehydrate=7 live bevestigd).
-- Niet in de broadcast (dus geen sensor): deksel, woodfire-status, preheat vs
-  cooking, voortgang %, foutcode, probe-2-temperatuur. Die header-velden zijn
-  nooit ontcijferd.
+- Header-velden live ontcijferd (23-12-2026, Grill LO-cook): h4 = fase
+  (3 preheaten, 4 op temp/koken), h17 = "add food" (timer wacht op deksel open),
+  h10 = deksel open, h5 = preheat-voortgang in stappen van 12,5 % (haalt 100
+  niet, dus geen sensor). h14 (grilltemp) is in °F, doeltemp h19 in °C (Grill
+  LO = 204 °C = 400 °F). Het commando-veld seconds = nieuwe timer (dus bij
+  aanpassen de resterende tijd sturen). Woodfire is niet tijdens een cook te
+  wijzigen (grill geeft foutpiep); woodfire-veld nog niet gevonden (test: cook
+  starten mét woodfire). Nog niet in de broadcast gevonden: woodfire-status,
+  foutcode, probe-2-temperatuur.
 - `commands.py`, `grillcore_native.py`, de map `lib/`: blijven verwijderd
   (waren voor een oude GATT-connect-aanpak). Niet opnieuw aanmaken.
 

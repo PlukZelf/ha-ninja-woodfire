@@ -164,7 +164,12 @@ class NinjaWoodfireControl:
 
     async def async_set_woodfire(self, enabled: bool) -> None:
         if self.is_cooking:
-            await self._send_adjusted(woodfire=enabled)
+            # The grill itself refuses a woodfire change during a cook (error
+            # beep on the button), so HA does not try either.
+            raise ControlNotReady(
+                "Woodfire can only be chosen before a cook starts. Stop the cook "
+                "and start a new one to change it."
+            )
         else:
             self.plan.woodfire = enabled
             self._notify()
@@ -181,7 +186,9 @@ class NinjaWoodfireControl:
         state = self._coordinator.data
         assert state is not None
         if seconds is None:
-            seconds = state.oven_time_set_s or state.oven_time_left_s or self.plan.minutes * 60
+            # The grill takes the seconds as a new timer, so send what is left;
+            # sending the set time would restart the countdown.
+            seconds = state.oven_time_left_s or state.oven_time_set_s or self.plan.minutes * 60
         if woodfire is None:
             woodfire = bool(self._remembered_woodfire())
         await self._send(

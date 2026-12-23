@@ -53,7 +53,6 @@ _REMOVED_ENTITY_KEYS = (
     "probe2_temp",
     "error_code",
     # binary sensors that were always off
-    "lid_open",
     "wood_fire",
     "cooking",
     "preheating",

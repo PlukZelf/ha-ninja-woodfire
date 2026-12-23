@@ -22,6 +22,9 @@ from .coordinator import NinjaWoodfireCoordinator
 from .protocol import NinjaState
 
 
+
+STATE_OPTIONS = ["Off", "Idle", "Preheating", "Add food", "Cooking"]
+
 @dataclass(frozen=True, kw_only=True)
 class NinjaSensorDescription(SensorEntityDescription):
     value_fn: Callable[[NinjaState], float | int | str | None]
@@ -32,14 +35,16 @@ SENSOR_DESCRIPTIONS: tuple[NinjaSensorDescription, ...] = (
         key="state",
         name="State",
         device_class=SensorDeviceClass.ENUM,
-        options=["Off", "Idle", "Cooking"],
-        value_fn=lambda s: s.state if s.state in ("Idle", "Cooking") else None,
+        options=STATE_OPTIONS,
+        value_fn=lambda s: s.state if s.state in STATE_OPTIONS else None,
         icon="mdi:grill",
     ),
     NinjaSensorDescription(
         key="oven_current_temp",
         name="Grill Temperature",
-        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        # The grill reports its measured temperature in °F (its targets are °C);
+        # Home Assistant converts it to the user's unit.
+        native_unit_of_measurement=UnitOfTemperature.FAHRENHEIT,
         device_class=SensorDeviceClass.TEMPERATURE,
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda s: s.oven_current_temp_c or None,

@@ -85,12 +85,13 @@ All entities belong to one device per grill. Entity IDs are based on the device 
 
 | Entity | Type | Description |
 |--------|------|-------------|
-| State | Sensor | `Off`, `Idle` or `Cooking`. `Off` means the grill is switched off or out of range. Preheating counts as `Cooking`. |
-| Grill Temperature | Sensor | Current temperature inside the grill (°C). |
+| State | Sensor | `Off`, `Idle`, `Preheating`, `Add food` or `Cooking`. `Add food` means the grill is at temperature and waits for you to open the lid; the cook timer starts when you do. `Off` means the grill is switched off or out of range. |
+| Grill Temperature | Sensor | Current temperature inside the grill, shown in your Home Assistant unit. |
 | Time Remaining | Sensor | Cook time left, shown as H:MM:SS. Only while cooking. |
 | Probe 1 Temperature | Sensor | Probe 1 temperature (°C). Only while probe 1 is plugged in. |
 | Probe 1 Target | Sensor | Probe 1 target temperature (°C). Only while a probe 1 target is set. |
 | Probe 2 Target | Sensor | Probe 2 target temperature (°C). Only while a probe 2 target is set. |
+| Lid | Binary sensor | On while the lid is open. |
 | Connected | Binary sensor | On while the grill is switched on and in range. |
 | Probe 1 Connected | Binary sensor | Probe 1 is plugged in. |
 | Probe 2 Connected | Binary sensor | Probe 2 is plugged in. |
@@ -107,13 +108,13 @@ All entities belong to one device per grill. Entity IDs are based on the device 
 | Stop Cook | Button | End the running cook. |
 | Connect | Switch (configuration) | Turns Bluetooth tracking of this grill on or off. When off, Home Assistant ignores the grill: Connected stays off, State shows `Off` and the control entities are unavailable. |
 
-Control entities are unavailable while the grill is off or out of range.
+Control entities are unavailable while the grill is off or out of range. The "while cooking" behaviour below also applies while the grill is preheating or waiting for food.
 
 ## How control works
 
 The control entities behave differently depending on whether the grill is cooking.
 
-**While the grill is cooking**, changing Cook Mode, Target Temperature, Cook Time or Woodfire is sent to the grill immediately. Only the setting you changed is updated; the others stay as they are. The control entities show the values of the running cook.
+**While the grill is cooking**, changing Cook Mode, Target Temperature or Cook Time is sent to the grill immediately. Woodfire can only be chosen before a cook starts, just like on the grill itself. Only the setting you changed is updated; the others stay as they are, and the timer keeps counting down from the time that is left. Changing Cook Time sets a new countdown. The control entities show the values of the running cook.
 
 **While the grill is idle**, the same entities only prepare the next cook. Nothing is sent to the grill. Press **Start Cook** to start the grill with those settings. This is deliberate: adjusting a slider can never light the grill by accident.
 
@@ -153,7 +154,7 @@ data:
 
 ## Limitations
 
-- The grill does not broadcast lid open/closed, woodfire on/off, preheating vs. cooking, cook progress, error codes or the probe 2 temperature, so there are no entities for these.
+- The grill does not broadcast woodfire on/off, cook progress, error codes or the probe 2 temperature, so there are no entities for these.
 - The Woodfire switch shows what Home Assistant last sent. For a cook started on the grill itself, its state is unknown.
 - Each cook mode has its own temperature limits on the grill, and the grill applies them. The 40–260 °C range in Home Assistant is the overall range, not the range of every mode.
 - Probe settings (target temperature, doneness) cannot be set from Home Assistant.
