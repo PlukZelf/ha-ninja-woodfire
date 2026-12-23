@@ -98,11 +98,6 @@ def build_state_from_halves(half1: bytes, half2: bytes) -> NinjaState:
     state.probe1 = p1
     state.probe2 = p2
 
-    # Legacy mirror fields (kept consistent for diagnostics/tests).
-    state.cooking_mode = state.cook_mode
-    state.target_temp_c = state.oven_desired_temp_c
-    state.timer_remaining_s = state.oven_time_left_s
-
     if p1.plugged_in:
         state.probe_temp_c = p1.current_temp_c
     elif p2.plugged_in:

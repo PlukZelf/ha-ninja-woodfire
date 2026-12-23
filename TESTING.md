@@ -97,9 +97,10 @@ All tests must pass before a release.
 | `tests/test_advert.py` | Decryption of the two broadcast halves against known test vectors; rejection of halves with the wrong length; building a complete grill state (mode, temperatures, timer, probes) from a pair of halves. |
 | `tests/test_control.py` | The control logic, with the Bluetooth command replaced by a recorder: changes while idle only update the cook plan and send nothing; Start Cook sends the plan; explicit start values override the plan; Start is refused while cooking; a change while cooking keeps the other settings; Woodfire is remembered for the running cook, including during the short delay before the broadcast shows a new cook; Stop sends the stop command and forgets Woodfire; Stop is refused while idle; unknown cook modes are rejected; plan changes notify the entities. |
 | `tests/test_gatt_crypto.py` | Command message encoding, using a fake address: key derivation is deterministic; parsing of a Bluetooth address; reading the counter from the grill's connection message and rejecting foreign or short messages; the cook command carries the counter, mode, temperature, time and woodfire fields; the authentication message fields; random parts differ for every message. |
-| `tests/test_protocol.py` | The shared state types: length checks and parsing of 64-byte state messages, merging new data into an existing state without losing fields, and the default values of a new state. |
+| `tests/test_blueprints.py` | The three notification blueprints are present and valid Home Assistant blueprints, with every input they use declared. |
+| `tests/test_diagnostics.py` | Diagnostics never contain the grill's Bluetooth address. |
 
-Not covered by automated tests: the config flow, the entities, the coordinator (presence, Repair issue, Connect switch), the `start_cook` action, diagnostics and the real Bluetooth transport. These are covered by the manual tests below.
+Not covered by automated tests: the config flow, the entities, the coordinator (presence, Repair issue, Connect switch), the `start_cook` action and the real Bluetooth transport. These are covered by the manual tests below.
 
 ## 3. Manual test cases
 
