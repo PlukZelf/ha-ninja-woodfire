@@ -30,7 +30,7 @@ jobs:
           fi
           echo "Version check passed: $MANIFEST_VERSION"
 
-      - name: Create zip for HACS
+      - name: Create zip for manual installation
         run: |
           cd custom_components
           zip -r ../ninja_woodfire.zip ninja_woodfire/
@@ -54,18 +54,16 @@ jobs:
           generate_release_notes: true
           files: ninja_woodfire.zip
           body: |
-            ## Installation via HACS
+            ## Installation
 
-            1. HACS → Integraties → ⋮ → Custom repositories
-            2. Voeg toe: `https://github.com/PlukZelf/ha-ninja-woodfire`
-            3. Categorie: Integration
-            4. Installeer **Ninja Woodfire**
-            5. Herstart Home Assistant
+            **Marketplace (Home Assistant 2026.11+):** Settings → Marketplace → Add from link → `PlukZelf/ha-ninja-woodfire` → Install.
 
-            ## Manual installation
+            **HACS (Home Assistant 2026.10 and older):** HACS → Integrations → ⋮ → Custom repositories → add `https://github.com/PlukZelf/ha-ninja-woodfire` as *Integration* → Install.
 
-            Download `ninja_woodfire.zip`, extract naar `/config/custom_components/`.
+            **Manual:** extract `ninja_woodfire.zip` into `/config/custom_components/` and restart Home Assistant.
 
-            ## Minimum vereisten
-            - Home Assistant 2026.6.0+
-            - ARM64 host (Raspberry Pi 4/5, HA Yellow, HA Green)
+            ## Requirements
+            - Home Assistant 2026.6.0 or newer
+            - A Bluetooth adapter in range of the grill, using active scanning
+
+            See the README for setup and usage.

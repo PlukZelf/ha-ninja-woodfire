@@ -1,28 +1,33 @@
 # Contributing
 
-Contributions are welcome once the project has a working baseline.
+Contributions are welcome, especially test reports from owners of other Ninja
+Woodfire models. See [TESTING.md](TESTING.md) for how to test a release on a
+real grill.
 
-## Commit Style
+## Commit style
 
 Use small, focused commits with clear messages:
 
 ```text
-docs: add protocol notes
-feat(bluetooth): add discovery scanner
-test(protocol): cover status payload parsing
-fix(config-flow): handle missing bluetooth adapter
+feat(control): add probe target
+fix(advert): handle short payload
+test(control): cover stop while idle
+docs: update README
 ```
 
-## Development Workflow
+## Development workflow
 
-1. Keep captures and protocol notes separate from integration code.
-2. Document every confirmed payload in `spec/`.
-3. Add tests for protocol parsing before exposing new Home Assistant entities.
-4. Avoid committing personal identifiers such as device addresses, account data, or exact home network details.
+1. Read [ARCHITECTURE.md](ARCHITECTURE.md) for how the pieces fit together.
+2. Add or update tests in `tests/` for every behaviour change, and run
+   `pytest tests/ -v`.
+3. Keep Bluetooth transport separate from decoding, and keep decoding
+   deterministic and easy to test.
+4. Never commit personal identifiers: device MAC addresses, Bluetooth names
+   that contain them, serial numbers, account data or home network details.
+   Use `AA:BB:CC:DD:EE:FF` in examples and tests.
 
-## Code Expectations
+## Code expectations
 
-- Prefer Home Assistant's existing helper APIs and integration patterns.
-- Keep Bluetooth transport concerns separate from protocol parsing.
-- Keep protocol parsing deterministic and easy to test.
-- Add comments only where they clarify non-obvious protocol behavior.
+- Prefer Home Assistant's helper APIs and integration patterns.
+- Validate every value before it is sent to the grill.
+- Add comments only where they explain non-obvious grill behaviour.

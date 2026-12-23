@@ -1,6 +1,6 @@
 # HA Ninja Woodfire
 
-[![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration)
+[![Marketplace](https://img.shields.io/badge/Marketplace-custom_repository-orange.svg)](https://next.home-assistant.io/integrations/marketplace/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
 <img src="assets/icon-512.png" alt="Ninja Woodfire icon" width="88" align="left" hspace="16" />
@@ -31,11 +31,23 @@ Developed and tested with a **Ninja Woodfire Pro Connect XL**. Other Ninja Woodf
 
 ## Installation
 
-### HACS
+### Marketplace (Home Assistant 2026.11 and newer)
+
+1. **Settings → Marketplace**.
+2. Select **Add from link** (upper-right corner).
+3. Under **GitHub link**, enter `PlukZelf/ha-ninja-woodfire` and select **Add**. If asked for a **Type**, choose *Integration*.
+4. Open **Ninja Woodfire**, select **Install**, check the version and select **Install** again.
+5. Restart Home Assistant if a Repair asks for it.
+
+Adding a custom repository needs a GitHub connection; the Marketplace asks you to sign in to GitHub the first time.
+
+### HACS (Home Assistant 2026.10 and older)
 
 1. HACS → Integrations → ⋮ → *Custom repositories*.
 2. Add `https://github.com/PlukZelf/ha-ninja-woodfire` as an *Integration*.
 3. Install **Ninja Woodfire** and restart Home Assistant.
+
+An existing HACS installation moves to the Marketplace automatically when you upgrade Home Assistant to 2026.11.
 
 ### Manual
 

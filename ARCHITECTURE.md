@@ -1,93 +1,77 @@
 # Architecture
 
-## Overview
+The integration runs fully locally inside Home Assistant and talks to the grill
+over Bluetooth Low Energy only. There is no cloud and no Ninja account.
 
-The integration runs fully locally inside Home Assistant. It reads the Ninja
-Woodfire Pro's state from its Bluetooth Low Energy **advertisements** and
-translates it into Home Assistant entities. It never connects to the grill,
-so it never conflicts with the Ninja mobile app. It is **read-only**.
+## Two paths
 
-The project is split into three layers:
+**Monitoring (always on, no connection).** The grill continuously broadcasts
+its state in Bluetooth advertisements. Home Assistant receives them passively,
+the integration decrypts and decodes them, and updates the entities. Nothing is
+sent to the grill.
 
-1. Bluetooth listener: registers a passive advertisement callback and hands
-   the grill's two manufacturer-data payloads to the decoder.
-2. Decode layer: decrypts each advertisement payload and unpacks its
-   bit-fields into a device-state structure.
-3. Home Assistant integration: exposes the device, read-only entities, config
-   flow, and diagnostics.
+**Control (on demand, short connection).** When you change a setting or press
+Start/Stop, the integration opens a Bluetooth connection to the grill, sends one
+encrypted cook command, and disconnects. This takes a few seconds.
 
-## Bluetooth Strategy
-
-The device exposes state through **two separate BLE channels with unrelated
-encryption**:
-
-1. **Passive advertisements** — broadcast continuously, no connection
-   needed. Encrypted with a **static** AES-256 key (a fixed key/IV recovered
-   from the vendor library, not per-device or per-session). Fully decoded and
-   ported to pure Python (`custom_components/ninja_woodfire/crypto.py`),
-   verified byte-for-byte against the vendor code. **This is the channel the
-   integration uses.** No connection means no conflict with the mobile app.
-2. **GATT** (after `Connect`) — a per-session key negotiated fresh on every
-   connection, held only in-memory on both ends, never persisted. Unsolved.
-   It would be needed only for **sending commands** (temperature/mode/timer
-   changes, start/stop cook), which the integration does not do.
-
-## Data Flow
+## Data flow
 
 ```text
-Ninja Woodfire Pro
-  -> BLE advertisements (two manufacturer-data payloads, company id 0x0C4F)
-  -> Passive Bluetooth callback (bluetooth.py)
-  -> Decrypt each half (crypto.py)  +  bit-field decode (advert_decode.py)
-  -> State mapping (advert.py)
-  -> Data coordinator (coordinator.py, tracks presence by advert recency)
-  -> Home Assistant read-only entities
+Monitoring
+  grill advertisement (two manufacturer-data payloads)
+    -> bluetooth.py      advertisement callback
+    -> crypto.py         decrypt each payload
+    -> advert_decode.py  unpack bit fields
+    -> advert.py         map to NinjaState
+    -> coordinator.py    keeps the latest state, tracks presence
+    -> sensor.py, binary_sensor.py
+
+Control
+  select / number / switch / button / start_cook action
+    -> control.py        cook plan (idle) or live adjustment (cooking)
+    -> gatt_crypto.py    build and encrypt the cook command
+    -> Bluetooth connection: subscribe, authenticate, send, disconnect
 ```
 
-There is no reverse (command) path: the GATT command channel's crypto is
-unsolved, so the integration exposes no controls that actually reach the
-grill. Two exceptions exist, neither of which uses GATT:
+## Control behaviour
 
-- `switch.ninja_woodfire_connect` toggles whether the coordinator scans for
-  and tracks this grill at all (a local on/off for the passive listener).
-- `number.py` / `control.py` are a scaffolded write path that currently
-  raises `ControlNotReady` on every call — wired up ahead of time so only
-  `control.py` needs to change once the GATT command crypto is solved.
+All control actions use the same cook command (mode, temperature, time,
+woodfire).
 
-## Home Assistant Structure
+- **Cooking**: a change is sent straight away; the other values are taken from
+  the grill's current state.
+- **Idle**: changes only update an in-memory cook plan. Start Cook (or the
+  `ninja_woodfire.start_cook` action) sends it.
+- **Stop Cook** sends the grill's stop command.
+
+The broadcast does not include the woodfire setting, so `control.py` remembers
+what Home Assistant last sent.
+
+## Files
 
 ```text
 custom_components/ninja_woodfire/
-  __init__.py
-  manifest.json
-  config_flow.py
-  const.py
-  coordinator.py       passive-scan coordinator
-  bluetooth.py         passive advertisement listener
-  crypto.py            advertisement decrypt (pure Python AES)
-  advert_decode.py     bit-field decoder
-  advert.py            decrypt + decode + state mapping
-  protocol.py          shared state types
-  sensor.py
-  binary_sensor.py
-  switch.py            connect/disconnect toggle (enables/disables scanning)
-  number.py            target-temperature control-path scaffold
-  control.py           write-path scaffold; raises ControlNotReady until the
-                        GATT command crypto is solved (see "Known Risk")
+  __init__.py        setup, teardown, start_cook action, registry cleanup
+  config_flow.py     Bluetooth discovery and manual address entry
+  coordinator.py     latest state, presence, passive-scanning repair issue
+  bluetooth.py       advertisement listener
+  crypto.py          advertisement decryption
+  advert_decode.py   bit-field decoder
+  advert.py          state mapping
+  control.py         cook plan and command sending
+  gatt_crypto.py     command encoding and encryption
+  entity.py          shared base for control entities
+  protocol.py        state types
+  sensor.py, binary_sensor.py, number.py, select.py, switch.py, button.py
   diagnostics.py
+  services.yaml, strings.json, translations/
+  brand/             icons and logos
 ```
 
-## Known Risk
+## Safety
 
-The exact extraction of the grill's two manufacturer-data AD structures (both
-under company id 0x0C4F, one 20 bytes and one 23 bytes) from Home Assistant's
-`BluetoothServiceInfoBleak` object has not yet been verified against a real HA
-host. `bluetooth.py` implements a primary path (parsing `service_info.raw`)
-and a fallback; this may need debugging once tried live.
-
-## Safety Notes
-
-The integration is read-only and sends nothing to the appliance. If control is
-ever added (contingent on solving the GATT command crypto), it must include
-explicit range validation and clear error handling before exposing any
-controls.
+- Settings are validated against fixed ranges before anything is sent
+  (temperature 40–260 °C, time 1–1440 minutes, known cook modes).
+- A grill that is idle is never started by changing a setting; only Start Cook
+  or the `start_cook` action starts a cook.
+- Start is refused while cooking, Stop is refused while idle.

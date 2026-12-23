@@ -1,7 +1,6 @@
 """Tests for the Ninja Woodfire protocol parser.
 
-These tests use observed payloads from spec/gatt.md. As more of the protocol
-is understood, extend these tests with assertions on parsed fields.
+These tests use two 64-byte b004 indications observed from a real grill.
 """
 
 from __future__ import annotations
@@ -16,7 +15,7 @@ from custom_components.ninja_woodfire.protocol import (
     parse_notify,
 )
 
-# Observed payloads from spec/gatt.md
+# Observed b004 indication payloads
 SAMPLE_INDICATE_1 = bytes.fromhex(
     "a5a03031 50c16927 8dc7a844 4ce03687"
     "4df5df2d 64f93bdb 304a37ed d4b835e6"
