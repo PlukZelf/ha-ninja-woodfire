@@ -2,7 +2,8 @@ blueprint:
   name: Ninja Woodfire – preheat ready / add food
   description: >-
     Sends a notification when the grill has finished preheating and shows
-    "add food". The cook timer starts when you open the lid.
+    "add food". The notification disappears again when you open the lid and
+    the cook timer starts.
   domain: automation
   source_url: https://github.com/PlukZelf/ha-ninja-woodfire/blob/main/blueprints/automation/ninja_woodfire/add_food.yaml
   input:
@@ -38,23 +39,46 @@ trigger_variables:
 
 triggers:
   - trigger: template
+    id: add_food
     value_template: >-
       {% set ents = expand(device_entities(grill)) %}{% set state = ents | selectattr('domain', 'eq', 'sensor') | selectattr('attributes.device_class', 'eq', 'enum') | map(attribute='state') | first | default('') %}
       {{ state == 'Add food' }}
+  # The grill leaves "add food" when the lid opens and the timer starts.
+  - trigger: template
+    id: lid_opened
+    value_template: >-
+      {% set ents = expand(device_entities(grill)) %}{% set state = ents | selectattr('domain', 'eq', 'sensor') | selectattr('attributes.device_class', 'eq', 'enum') | map(attribute='state') | first | default('') %}
+      {{ state != 'Add food' }}
 
 actions:
-  - domain: mobile_app
-    type: notify
-    device_id: !input notify_device
-    title: !input title
-    message: !input message
-    data:
-      # Android: icon, colour, own notification channel, shown on top.
-      notification_icon: mdi:fire
-      color: "#FF6D00"
-      channel: Ninja Woodfire
-      importance: high
-      tag: ninja_woodfire_add_food
-      # iOS: break through Focus as a time-sensitive notification.
-      push:
-        interruption-level: time-sensitive
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: add_food
+        sequence:
+          - domain: mobile_app
+            type: notify
+            device_id: !input notify_device
+            title: !input title
+            message: !input message
+            data:
+              # Android: icon, colour, own notification channel, shown on top.
+              notification_icon: mdi:fire
+              color: "#FF6D00"
+              channel: Ninja Woodfire
+              importance: high
+              tag: ninja_woodfire_add_food
+              # iOS: break through Focus as a time-sensitive notification.
+              push:
+                interruption-level: time-sensitive
+      - conditions:
+          - condition: trigger
+            id: lid_opened
+        sequence:
+          # Remove the notification again once the food is in.
+          - domain: mobile_app
+            type: notify
+            device_id: !input notify_device
+            message: clear_notification
+            data:
+              tag: ninja_woodfire_add_food

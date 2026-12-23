@@ -152,7 +152,7 @@ Three ready-made automation blueprints send a notification to your phone (Home A
 
 | Blueprint | Notifies when | Import |
 |---|---|---|
-| 🔥 Preheat ready / add food | the grill is at temperature and shows "add food" | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FPlukZelf%2Fha-ninja-woodfire%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fninja_woodfire%2Fadd_food.yaml) |
+| 🔥 Preheat ready / add food | the grill is at temperature and shows "add food"; the notification disappears when you open the lid | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FPlukZelf%2Fha-ninja-woodfire%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fninja_woodfire%2Fadd_food.yaml) |
 | 🔄 Turn food | a set part of the cook time has passed (default halfway) | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FPlukZelf%2Fha-ninja-woodfire%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fninja_woodfire%2Fturn_food.yaml) |
 | 🍽️ Food ready | you choose: the cook timer runs out, or a probe reaches its target (probe 2 once its temperature is available) | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FPlukZelf%2Fha-ninja-woodfire%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fninja_woodfire%2Ffood_ready.yaml) |
 
