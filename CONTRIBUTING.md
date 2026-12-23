@@ -1,12 +1,68 @@
 # Contributing
 
-Contributions are welcome, especially test reports from owners of other Ninja
-Woodfire models. See [TESTING.md](TESTING.md) for how to test a release on a
-real grill.
+Contributions are welcome: bug reports, test reports from owners of other
+Ninja Woodfire models, and code. See [TESTING.md](TESTING.md) for how to test a
+release on a real grill.
 
-## Commit style
+## Reporting a problem
 
-Use small, focused commits with clear messages:
+Open an issue with the **Bug report** template and include:
+
+- grill model, Home Assistant version and integration version;
+- the Bluetooth adapter (built-in, USB dongle or ESPHome Bluetooth proxy) and
+  whether it uses active scanning;
+- what you did, what you expected and what happened;
+- the diagnostics file: **Settings → Devices & services → Ninja Woodfire →
+  ⋮ → Download diagnostics**;
+- a debug log of the problem (see below).
+
+**Never paste your grill's Bluetooth/MAC address, serial number, Bluetooth name
+(`NCEU…`) or account details.** Replace them with `AA:BB:CC:DD:EE:FF`.
+
+### Debug logging
+
+Turn on debug logging under **Settings → Devices & services → Ninja Woodfire →
+Enable debug logging**, reproduce the problem, then select **Disable debug
+logging** to download the log. Or add this to `configuration.yaml` and restart:
+
+```yaml
+logger:
+  logs:
+    custom_components.ninja_woodfire: debug
+```
+
+## Testing another model
+
+Owners of other Ninja Woodfire models can run the manual tests in
+[TESTING.md](TESTING.md) and share the results with the **Test report**
+issue template. Results are useful even when only part of the plan works.
+
+## Development setup
+
+Requirements: Python 3.13 or newer.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install homeassistant pycryptodome pytest pytest-asyncio
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 pytest tests/ -v
+```
+
+Read [ARCHITECTURE.md](ARCHITECTURE.md) for how the pieces fit together.
+
+## Pull requests
+
+1. Keep changes small and focused; one topic per pull request.
+2. Add or update tests in `tests/` for every behaviour change.
+3. Update [README.md](README.md), [TESTING.md](TESTING.md) and
+   [CHANGELOG.md](CHANGELOG.md) (under *Unreleased*) when behaviour changes.
+4. The **Validate** workflow runs the tests on every pull request; it must pass.
+5. Never commit personal identifiers: device MAC addresses, Bluetooth names
+   that contain them, serial numbers, account data or home network details.
+   Use `AA:BB:CC:DD:EE:FF` in examples and tests.
+6. Do not commit raw Bluetooth captures or proprietary vendor files.
+
+### Commit style
 
 ```text
 feat(control): add probe target
@@ -15,19 +71,17 @@ test(control): cover stop while idle
 docs: update README
 ```
 
-## Development workflow
-
-1. Read [ARCHITECTURE.md](ARCHITECTURE.md) for how the pieces fit together.
-2. Add or update tests in `tests/` for every behaviour change, and run
-   `pytest tests/ -v`.
-3. Keep Bluetooth transport separate from decoding, and keep decoding
-   deterministic and easy to test.
-4. Never commit personal identifiers: device MAC addresses, Bluetooth names
-   that contain them, serial numbers, account data or home network details.
-   Use `AA:BB:CC:DD:EE:FF` in examples and tests.
-
 ## Code expectations
 
 - Prefer Home Assistant's helper APIs and integration patterns.
+- Keep Bluetooth transport separate from decoding, and keep decoding
+  deterministic and easy to test.
 - Validate every value before it is sent to the grill.
 - Add comments only where they explain non-obvious grill behaviour.
+
+## Blueprints
+
+The notification blueprints live in `blueprints/automation/ninja_woodfire/`.
+`tests/test_blueprints.py` validates them against Home Assistant's blueprint
+schema. Keep the input names stable, so users can re-import a new version
+without recreating their automations.

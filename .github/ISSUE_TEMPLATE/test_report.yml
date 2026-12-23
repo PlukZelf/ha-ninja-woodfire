@@ -1,0 +1,57 @@
+name: Test report (other model)
+description: Share results of the test plan on a Ninja Woodfire model other than the Pro Connect XL.
+labels: [test-report]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing! Follow [TESTING.md](https://github.com/PlukZelf/ha-ninja-woodfire/blob/main/TESTING.md) and share what you could test, even if only part of it works. **Do not paste your grill's Bluetooth/MAC address, serial number or Bluetooth name (`NCEU…`).**
+  - type: input
+    id: model
+    attributes:
+      label: Grill model
+      description: Exact model name and number, as on the label.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Home Assistant and integration version
+      placeholder: "HA 2026.12.1, integration 0.4.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: adapter
+    attributes:
+      label: Bluetooth adapter
+      options:
+        - Built-in adapter of the Home Assistant host
+        - USB Bluetooth dongle
+        - ESPHome Bluetooth proxy
+        - Other / not sure
+    validations:
+      required: true
+  - type: checkboxes
+    id: works
+    attributes:
+      label: What works?
+      options:
+        - label: The grill is discovered and set up
+        - label: State, Grill Temperature and Time Remaining show correct values
+        - label: Preheating and Add food are shown at the right moments
+        - label: Changing the temperature during a cook works
+        - label: Start Cook works
+        - label: Stop Cook works
+        - label: Cook modes on the grill display match Home Assistant
+  - type: textarea
+    id: results
+    attributes:
+      label: Results and notes
+      description: Paste the results checklist from TESTING.md, or describe what did and did not work.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: "Settings → Devices & services → Ninja Woodfire → ⋮ → Download diagnostics, taken while the grill is cooking."

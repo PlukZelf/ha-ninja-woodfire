@@ -1,0 +1,66 @@
+name: Bug report
+description: Something does not work as described in the README.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! **Do not paste your grill's Bluetooth/MAC address, serial number, Bluetooth name (`NCEU…`) or account details.** Replace them with `AA:BB:CC:DD:EE:FF`.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Grill model
+      placeholder: Ninja Woodfire Pro Connect XL
+    validations:
+      required: true
+  - type: input
+    id: ha_version
+    attributes:
+      label: Home Assistant version
+      placeholder: "2026.12.1"
+    validations:
+      required: true
+  - type: input
+    id: integration_version
+    attributes:
+      label: Integration version
+      placeholder: "0.4.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: adapter
+    attributes:
+      label: Bluetooth adapter
+      options:
+        - Built-in adapter of the Home Assistant host
+        - USB Bluetooth dongle
+        - ESPHome Bluetooth proxy
+        - Other / not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: scanning
+    attributes:
+      label: Scanning mode of the adapter
+      options:
+        - Active
+        - Passive
+        - Not sure
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics
+      description: "Settings → Devices & services → Ninja Woodfire → ⋮ → Download diagnostics, and attach or paste the file. The integration masks the grill's address in it."
+  - type: textarea
+    id: logs
+    attributes:
+      label: Debug log
+      description: "Enable debug logging on the integration page, reproduce the problem, then disable it to download the log. Paste the relevant lines. Remove any Bluetooth address first."
+      render: text

@@ -10,6 +10,10 @@ The format is based on Keep a Changelog, and this project intends to follow sema
 
 - Notification blueprints: preheat ready / add food, turn food, food ready.
 
+### Fixed
+
+- Diagnostics no longer contain the grill's Bluetooth address.
+
 ## 0.4.0
 
 ### Added
