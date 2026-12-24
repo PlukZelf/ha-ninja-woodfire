@@ -13,6 +13,8 @@ The format is based on Keep a Changelog, and this project follows semantic versi
 - Notifications blueprint: **Open on tap** opens a page of your choice, for
   example a dashboard with only the grill card, instead of the device page.
 - README: how to make a dashboard with only the grill card.
+- State **Lid or grill**: a start was refused because the lid is open or the
+  grill plate is out; the grill starts the cook once the lid is closed.
 - State **Resting**: after a probe cook the meat rests for 5 minutes ("rest"
   on the display).
 

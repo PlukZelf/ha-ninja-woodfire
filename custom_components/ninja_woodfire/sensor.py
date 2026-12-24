@@ -24,7 +24,7 @@ from .protocol import NinjaState
 
 
 
-STATE_OPTIONS = ["Off", "Idle", "Igniting", "Preheating", "Add food", "Cooking", "Turn food", "Resting", "Done"]
+STATE_OPTIONS = ["Off", "Idle", "Igniting", "Preheating", "Add food", "Cooking", "Turn food", "Resting", "Done", "Lid or grill"]
 
 @dataclass(frozen=True, kw_only=True)
 class NinjaSensorDescription(SensorEntityDescription):

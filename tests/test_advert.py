@@ -134,3 +134,12 @@ def test_probe_cook_states(phase, message, status, lid, expected) -> None:
     assert state.state == expected
     assert state.probe2.status == status
     assert state.probe2.rest_s == (42 if status == 5 else 0)
+
+
+def test_lid_or_grill_message() -> None:
+    """A start refused because the lid is open or the plate is out (h2 10, h17 2)."""
+    from .conftest import GrillBroadcast
+
+    state = build_state_from_halves(*GrillBroadcast(power=10, message=2, lid_open=True).halves())
+    assert state.state == "Lid or grill"
+    assert state.lid_open

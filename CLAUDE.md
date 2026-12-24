@@ -515,7 +515,9 @@ connectedToBluetooth / connectedToInternet / error
     met fase 0, daarna mode 0.
   - h17 = displaymelding: 1 "add food", 4 "flip" (~10 s, precies halverwege
     de timer; live bevestigd 24-12-2026, Grill LO 4 min), 6 "done", 7 "get
-    food", 15 "add food" bij een probe-cook (probe al op doel), 13 "done" na
+    food", 15 "add food" bij een probe-cook (probe al op doel), 2 "lid or grill" (start
+    geweigerd: deksel open of grillplaat eruit; h2 = 10; de grill onthoudt de
+    cook en start zodra het deksel dicht gaat; live 24-12-2026), 13 "done" na
     de rust van een probe-cook (blijft staan tot stop, deksel open doet niets),
     8 één keer gezien (~2 s voor idle na een gestopte probe-cook, mogelijk "End"); 2, 3 en 5 nog niet gezien. Niet af te leiden uit de JS-bundle (die kent alleen fasenamen: infusion, ignition, preheat, add food, cooking, resting). Deksel open bij "get food" →
     idle.
@@ -526,7 +528,7 @@ connectedToBluetooth / connectedToInternet / error
   - h2 = aan/uit (live 24-12-2026): 3 uit (standby), 9 "bye" (~3 s bij
     uitzetten), 4 aan/idle; 5, 6, 7 gezien terwijl aan (7 vooral tijdens
     koken). 3 en 9 → State "Off" (`advert.POWER_OFF`).
-  - h10 = deksel open (ook als idle). h11 = woodfire. h12 = onbekend (NIET "preheat overgeslagen": bleef 0 bij een live skip, 24-12-2026). h7 = 1 bij een probe-cook.
+  - h10 = deksel open (ook als idle) — óf grillplaat eruit (live 24-12-2026: ook 1 met deksel dicht zonder plaat). h11 = woodfire. h12 = onbekend (NIET "preheat overgeslagen": bleef 0 bij een live skip, 24-12-2026). h7 = 1 bij een probe-cook.
   - h13 tijd over, h18 ingestelde tijd (s). h14 "grilltemp" in °F volgt de
     temperatuur bij Grill, maar blijft bij Roast ver onder het doel (bij
     "add food" op 220 °C slechts 139 °F) — wat dit veld meet is nog onduidelijk.

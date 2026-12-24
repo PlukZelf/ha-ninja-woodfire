@@ -31,6 +31,10 @@ PHASE_LID_OPEN = 8
 # 15 is "add food" in a probe cook, 13 "done" after the rest of a probe cook
 # (stays until the cook is stopped). Both live confirmed 24-12-2026.
 MESSAGES_ADD_FOOD = (1, 15)
+# 2 "lid or grill": a start was refused because the lid is open or the grill
+# plate is out (live 24-12-2026; header[2] is then 10). The grill keeps the
+# chosen cook and starts it as soon as the lid is closed.
+MESSAGE_LID_OR_GRILL = 2
 MESSAGE_TURN_FOOD = 4  # "flip", ~10 s halfway the cook (live confirmed 24-12-2026)
 MESSAGES_DONE = (6, 7, 13)  # "done", then "get food"; 13 after a probe rest
 
@@ -94,6 +98,8 @@ def build_state_from_halves(half1: bytes, half2: bytes) -> NinjaState:
     state.woodfire = bool(header[11])
     if int(header[2]) in POWER_OFF:
         state.state = "Off"
+    elif message == MESSAGE_LID_OR_GRILL:
+        state.state = "Lid or grill"
     elif not state.cook_mode_index:
         state.state = "Idle"
     elif message in MESSAGES_DONE:

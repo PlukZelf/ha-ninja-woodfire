@@ -5,7 +5,7 @@
 // icon: light or dark, following the Home Assistant theme. Only what applies
 // right now is shown.
 
-const IDLE = ["Idle", "Done"];
+const IDLE = ["Idle", "Done", "Lid or grill"];
 const COOKING = ["Igniting", "Preheating", "Add food", "Cooking", "Turn food", "Resting"];
 const HEATING = ["Igniting", "Preheating"];
 const NO_PROBE = ["Off", "unavailable", "unknown"];
@@ -28,6 +28,7 @@ const STATUS_STYLE = {
   Cooking: "orange",
   "Turn food": "orange",
   Resting: "blue",
+  "Lid or grill": "amber",
   Done: "blue",
 };
 
@@ -309,6 +310,7 @@ class NinjaWoodfireCard extends HTMLElement {
 
   _subtitle(state, online) {
     if (!online) return state === "Off" ? "Plugged in" : "Not in Bluetooth range";
+    if (state === "Lid or grill") return "Close the lid and check the grill plate";
     if (IDLE.includes(state)) return state === "Done" ? "Cook finished" : "Ready to cook";
     const bits = [this._val("cook_mode_select")];
     if (this._has("grill_level")) bits.push(this._val("grill_level"));
