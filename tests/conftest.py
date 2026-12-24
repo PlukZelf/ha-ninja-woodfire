@@ -92,6 +92,9 @@ class GrillBroadcast:
             block[1] = int(probe.get("plugged", False))
             block[2] = int(probe.get("active", False))
             block[3] = int(probe.get("preset", False))
+            block[4] = 1 if probe.get("preset") else 0
+            block[5] = probe.get("food", 0)
+            block[6] = probe.get("doneness", 0)
             block[7] = probe.get("target", 75 if probe.get("preset") else 0)
             values += list(zip(PROBE_WIDTHS, block))
         values.append((FINAL_WIDTH, 0))

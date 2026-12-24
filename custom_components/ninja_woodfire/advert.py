@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 
 from .advert_decode import decode as decode_fields
-from .const import COOK_MODES
+from .const import COOK_MODES, PROBE_PRESETS
 from .crypto import decode_advert_half
 from .protocol import NinjaState, ProbeState
 
@@ -104,12 +104,22 @@ def build_state_from_halves(half1: bytes, half2: bytes) -> NinjaState:
 
     # Probe temperatures are in the header (°C); the probe blocks carry the
     # plug flag, whether a target is set, and the target. Block field 3 is set
-    # for a food/doneness preset: field 7 is then not the target.
+    # for a food/doneness preset: field 7 is then not the target, but fields
+    # 5 (food) and 6 (doneness) are, looked up in PROBE_PRESETS.
     def probe(block: list[int], temp: int) -> ProbeState:
+        desired: int | None = block[7]
+        preset: str | None = None
+        if block[3]:
+            desired = None
+            food = PROBE_PRESETS.get(block[5])
+            if food and block[6] < len(food[1]):
+                doneness, desired = food[1][block[6]]
+                preset = f"{food[0]} {doneness}"
         return ProbeState(
             plugged_in=bool(block[1]),
             active=bool(block[2]),
-            desired_temp_c=None if block[3] else block[7],
+            desired_temp_c=desired,
+            preset=preset,
             current_temp_c=temp,
         )
 

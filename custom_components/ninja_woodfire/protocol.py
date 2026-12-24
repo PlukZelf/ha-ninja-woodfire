@@ -13,9 +13,11 @@ from dataclasses import dataclass, field
 class ProbeState:
     plugged_in: bool = False
     active: bool = False            # a target is set
-    # Manual target in °C; None for a food/doneness preset (the grill looks
-    # the preset's temperature up itself and does not broadcast it).
+    # Target in °C: the manual target, or the temperature of the chosen
+    # food/doneness preset. None for an unknown preset.
     desired_temp_c: int | None = None
+    # The chosen preset, e.g. "Beef Medium 5"; None for a manual target.
+    preset: str | None = None
     current_temp_c: int = 0
 
 

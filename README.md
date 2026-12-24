@@ -84,9 +84,9 @@ All entities belong to one device per grill. Entity IDs are based on the device 
 | Grill Temperature | Sensor | Temperature measured by the grill, shown in your Home Assistant unit. See Limitations. |
 | Time Remaining | Sensor | Cook time left, shown as H:MM:SS. Only while cooking. |
 | Probe 1 Temperature | Sensor | Probe 1 temperature (°C). Only while probe 1 is plugged in. |
-| Probe 1 Target | Sensor | Probe 1 target temperature (°C). Only for a manual target; see Limitations. |
+| Probe 1 Target | Sensor | Probe 1 target temperature (°C): the manual target, or the temperature of the chosen preset. Attribute `preset` names the preset, e.g. `Beef Medium 5`. |
 | Probe 2 Temperature | Sensor | Probe 2 temperature (°C). Only while probe 2 is plugged in. |
-| Probe 2 Target | Sensor | Probe 2 target temperature (°C). Only for a manual target. |
+| Probe 2 Target | Sensor | Probe 2 target temperature (°C), as Probe 1 Target. |
 | Lid | Binary sensor | On while the lid is open. |
 | Connected | Binary sensor | On while the grill is switched on and in range. |
 | Probe 1 Connected | Binary sensor | Probe 1 is plugged in. |
@@ -187,7 +187,7 @@ Stopping a cook yourself does not send a "food ready" notification.
 ## Limitations
 
 - The Grill Temperature sensor follows the cooking temperature in the Grill mode, but in some other modes (for example Roast) it stays well below the target even when the grill reports it is at temperature. What exactly it measures is still being investigated.
-- For a probe target chosen as a food and doneness preset (for example rare beef), the grill does not broadcast the target temperature, so Probe Target stays empty. A manual probe target is shown.
+- For a food and doneness preset the target temperature comes from the grill's preset table (Beef, Chicken, Pork, Fish, Lamb; European temperatures). A preset that is not in that table leaves Probe Target empty.
 - Probe settings (target temperature, doneness) cannot be set from Home Assistant.
 - Error codes and the "turn food" message have not been found in the grill's broadcast yet. The Turn food notification therefore uses a part of the cook time.
 - Air Crisp and Broil exist in the Ninja app but not on the Woodfire Pro Connect XL, so they are not offered.

@@ -526,7 +526,11 @@ connectedToBluetooth / connectedToInternet / error
   - h15 / h16 = temperatuur probe 1 / probe 2 in °C.
   - Probe-blok: veld 1 aangesloten, 2 doel ingesteld, 3 = voorkeuze
     (vlees+gaarheid; veld 7 is dan GEEN doeltemp, bv. 75 bij rare beef = 42 °C
-    op display), 4 = gekozen voorkeuze-index, 7 = handmatige doeltemp °C.
+    op display), 5 = voedsel (1 Beef, 2 Chicken, 3 Pork, 4 Fish, 5 Lamb),
+    6 = gaarheid (positie in de lijst van dat voedsel, vanaf 0; bv. Beef
+    Medium 5 = 4), 7 = handmatige doeltemp °C. Temperaturen per voorkeuze uit
+    de app-tabel (EU) in `const.PROBE_PRESETS`, live bevestigd 24-12-2026.
+    Een voorkeuze kan alleen bij het starten gekozen worden, niet tijdens een cook.
   - Keuzes op het paneel zonder start worden niet uitgezonden. Wijzigingen
     tijdens een cook op het paneel moeten bevestigd worden (piep).
   - Het commando-veld seconds = nieuwe timer (bij aanpassen de resterende tijd

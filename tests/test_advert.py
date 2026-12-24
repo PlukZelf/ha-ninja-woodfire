@@ -76,3 +76,21 @@ def test_build_state_from_halves_populates_state() -> None:
     assert state.probe1.desired_temp_c == (None if probe1[3] else probe1[7])
     assert state.lid_open == bool(h[10])
     assert state.woodfire == bool(h[11])
+
+
+@pytest.mark.parametrize(
+    ("food", "doneness", "target", "name"),
+    [
+        (1, 0, 42, "Beef Rare 1"),      # all live confirmed 24-12-2026
+        (1, 4, 53, "Beef Medium 5"),
+        (2, 0, 74, "Chicken Well"),
+        (3, 2, 75, "Pork Well"),
+        (4, 1, 50, "Fish Medium"),
+        (5, 0, 55, "Lamb Rare"),
+    ],
+)
+def test_probe_preset_lookup(food, doneness, target, name):
+    from custom_components.ninja_woodfire.const import PROBE_PRESETS
+    food_name, levels = PROBE_PRESETS[food]
+    level, temp = levels[doneness]
+    assert (temp, f"{food_name} {level}") == (target, name)

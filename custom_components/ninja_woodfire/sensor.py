@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -28,6 +29,7 @@ STATE_OPTIONS = ["Off", "Idle", "Igniting", "Preheating", "Add food", "Cooking",
 @dataclass(frozen=True, kw_only=True)
 class NinjaSensorDescription(SensorEntityDescription):
     value_fn: Callable[[NinjaState], float | int | str | None]
+    attrs_fn: Callable[[NinjaState], dict[str, Any]] | None = None
 
 
 SENSOR_DESCRIPTIONS: tuple[NinjaSensorDescription, ...] = (
@@ -80,6 +82,7 @@ SENSOR_DESCRIPTIONS: tuple[NinjaSensorDescription, ...] = (
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         device_class=SensorDeviceClass.TEMPERATURE,
         value_fn=lambda s: s.probe1.desired_temp_c if s.probe1.active else None,
+        attrs_fn=lambda s: {"preset": s.probe1.preset if s.probe1.active else None},
     ),
     NinjaSensorDescription(
         key="probe2_temp",
@@ -95,6 +98,7 @@ SENSOR_DESCRIPTIONS: tuple[NinjaSensorDescription, ...] = (
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         device_class=SensorDeviceClass.TEMPERATURE,
         value_fn=lambda s: s.probe2.desired_temp_c if s.probe2.active else None,
+        attrs_fn=lambda s: {"preset": s.probe2.preset if s.probe2.active else None},
     ),
 )
 
@@ -136,3 +140,10 @@ class NinjaWoodfireSensor(CoordinatorEntity[NinjaWoodfireCoordinator], SensorEnt
         if self.coordinator.data is None:
             return None
         return self.entity_description.value_fn(self.coordinator.data)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        fn = self.entity_description.attrs_fn
+        if fn is None or self.coordinator.data is None:
+            return None
+        return fn(self.coordinator.data)

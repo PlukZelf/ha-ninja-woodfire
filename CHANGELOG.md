@@ -4,7 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog, and this project intends to follow semantic versioning once releases begin.
 
-## Unreleased
+## 0.6.0
+
+### Added
+
+- Probe Target shows the temperature of a food/doneness preset (Beef,
+  Chicken, Pork, Fish, Lamb), with the preset's name in the attribute
+  `preset` (for example `Beef Medium 5`).
 
 ### Changed
 

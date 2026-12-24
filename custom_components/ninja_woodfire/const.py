@@ -98,3 +98,21 @@ DEFAULT_PLAN_MINUTES = 30
 # "recently seen" flag. The grill advertises every few seconds, so a short
 # heartbeat keeps the Connected sensor responsive without polling the device.
 UPDATE_INTERVAL = 10
+
+
+# Probe food/doneness presets, as the grill shows them (Europe), live
+# confirmed 24-12-2026. Probe block field 5 is the food, field 6 the position
+# in that food's doneness list (from 0). Temperatures in °C, from the app.
+PROBE_PRESETS: dict[int, tuple[str, tuple[tuple[str, int], ...]]] = {
+    1: ("Beef", (
+        ("Rare 1", 42), ("Rare 2", 44), ("M. Rare 3", 47), ("M. Rare 4", 50),
+        ("Medium 5", 53), ("Medium 6", 56), ("M. Well 7", 59), ("M. Well 8", 62),
+        ("Well 9", 65),
+    )),
+    2: ("Chicken", (("Well", 74),)),
+    3: ("Pork", (("Medium", 65), ("Med Well", 70), ("Well", 75))),
+    4: ("Fish", (("Med Rare", 45), ("Medium", 50), ("Med Well", 55), ("Well", 60))),
+    5: ("Lamb", (
+        ("Rare", 55), ("Med Rare", 60), ("Medium", 65), ("Med Well", 70), ("Well", 75),
+    )),
+}

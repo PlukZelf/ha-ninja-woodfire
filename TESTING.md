@@ -297,7 +297,7 @@ Each command from Home Assistant takes a few seconds (connect, send, disconnect)
 
 - Preconditions: Probe 1 plugged in.
 - Steps: Start a probe cook with a manual probe target (for example 47 °C). Then start one with a food/doneness preset (for example rare beef).
-- Expected: With a manual target, Probe 1 Target shows it in °C. With a preset, Probe 1 Target is *unknown* (the grill does not broadcast the preset's temperature). Without a target it is *unknown*. Probe targets cannot be set from Home Assistant.
+- Expected: With a manual target, Probe 1 Target shows it in °C. With a preset, Probe 1 Target shows the preset's temperature (rare beef: 42 °C) and its attribute `preset` the name (`Beef Rare 1`). Without a target it is *unknown*. Probe targets cannot be set from Home Assistant.
 
 **MON-8 — Probe 2**
 

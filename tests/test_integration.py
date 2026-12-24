@@ -293,15 +293,27 @@ async def test_probes(hass: HomeAssistant, mock_commands) -> None:
         **{**COOKING.__dict__, "probe1_temp": 45,
            "probe2_temp": 12,
            "probe1": {"plugged": True, "active": True, "target": 63},
-           "probe2": {"plugged": True, "active": True, "preset": True}}
+           "probe2": {"plugged": True, "active": True, "preset": True, "food": 1, "doneness": 4}}
     ))
     assert state(hass, "binary_sensor", "probe1_plugged") == STATE_ON
     assert state(hass, "binary_sensor", "probe2_plugged") == STATE_ON
     assert float(state(hass, "sensor", "probe1_temp")) == 45
     assert float(state(hass, "sensor", "probe1_target")) == 63
     assert float(state(hass, "sensor", "probe2_temp")) == 12
-    # A food/doneness preset: the grill does not broadcast the target.
-    assert state(hass, "sensor", "probe2_target") == STATE_UNKNOWN
+    assert hass.states.get(eid(hass, "sensor", "probe1_target")).attributes["preset"] is None
+    # A food/doneness preset: the target comes from the preset table.
+    target = hass.states.get(eid(hass, "sensor", "probe2_target"))
+    assert float(target.state) == 53
+    assert target.attributes["preset"] == "Beef Medium 5"
+
+
+async def test_unknown_probe_preset(hass: HomeAssistant, mock_commands) -> None:
+    entry = await setup_grill(hass)
+    await broadcast(hass, entry, GrillBroadcast(
+        **{**COOKING.__dict__,
+           "probe1": {"plugged": True, "active": True, "preset": True, "food": 7}}
+    ))
+    assert state(hass, "sensor", "probe1_target") == STATE_UNKNOWN
 
 
 async def test_grill_out_of_range_shows_off(hass: HomeAssistant, mock_commands) -> None:
