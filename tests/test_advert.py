@@ -81,16 +81,25 @@ def test_build_state_from_halves_populates_state() -> None:
 @pytest.mark.parametrize(
     ("food", "doneness", "target", "name"),
     [
-        (1, 0, 42, "Beef Rare 1"),      # all live confirmed 24-12-2026
-        (1, 4, 53, "Beef Medium 5"),
-        (2, 0, 74, "Chicken Well"),
-        (3, 2, 75, "Pork Well"),
-        (4, 1, 50, "Fish Medium"),
-        (5, 0, 55, "Lamb Rare"),
+        (1, 0, 42, "Beef Rare (42 °C)"),      # all live confirmed 24-12-2026
+        (1, 4, 53, "Beef Medium (53 °C)"),
+        (2, 0, 74, "Chicken Well (74 °C)"),
+        (3, 2, 75, "Pork Well (75 °C)"),
+        (4, 1, 50, "Fish Medium (50 °C)"),
+        (5, 0, 55, "Lamb Rare (55 °C)"),
     ],
 )
 def test_probe_preset_lookup(food, doneness, target, name):
-    from custom_components.ninja_woodfire.const import PROBE_PRESETS
-    food_name, levels = PROBE_PRESETS[food]
-    level, temp = levels[doneness]
-    assert (temp, f"{food_name} {level}") == (target, name)
+    from custom_components.ninja_woodfire.const import PROBE_PRESETS, probe_preset_name
+    assert PROBE_PRESETS[food][1][doneness][1] == target
+    assert probe_preset_name(food, doneness) == name
+
+
+@pytest.mark.parametrize(("power", "expected"), [(4, "Idle"), (7, "Idle"), (3, "Off"), (9, "Off")])
+def test_power_state_in_header(power: int, expected: str) -> None:
+    """Switched off, the grill keeps broadcasting with header[2] 3 (or 9 for "bye")."""
+    from custom_components.ninja_woodfire.advert import build_state_from_halves
+
+    from .conftest import GrillBroadcast
+
+    assert build_state_from_halves(*GrillBroadcast(power=power).halves()).state == expected

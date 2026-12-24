@@ -1,4 +1,4 @@
-"""Start and stop buttons."""
+"""Start, stop and power-on buttons."""
 
 from __future__ import annotations
 
@@ -16,7 +16,9 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     coordinator = entry.runtime_data
-    async_add_entities([NinjaStartButton(coordinator), NinjaStopButton(coordinator)])
+    async_add_entities(
+        [NinjaStartButton(coordinator), NinjaStopButton(coordinator), NinjaPowerOnButton(coordinator)]
+    )
 
 
 class NinjaStartButton(NinjaControlEntity, ButtonEntity):
@@ -41,3 +43,16 @@ class NinjaStopButton(NinjaControlEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         await self.control.async_stop_cook()
+
+
+class NinjaPowerOnButton(NinjaControlEntity, ButtonEntity):
+    """Switch the grill on when it is off (plugged in, display dark)."""
+
+    _attr_name = "Power On"
+    _attr_icon = "mdi:power"
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "power_on")
+
+    async def async_press(self) -> None:
+        await self.control.async_power_on()

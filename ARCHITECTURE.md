@@ -55,18 +55,27 @@ Control
 ## Control
 
 All control actions send the same cook command: mode, target temperature,
-duration and woodfire.
+duration, woodfire and the targets of probe 1 and 2.
 
-- **Cooking** (State is Igniting, Preheating, Add food or Cooking): a change is
-  sent straight away; the other values are taken from the grill's broadcast,
-  including woodfire. A duration change sets a new countdown; other changes
-  send the time that is left, so the timer does not restart.
+- **Cooking** (State is Igniting, Preheating, Add food, Cooking or Turn food):
+  a change is sent straight away; the other values are taken from the grill's
+  broadcast, including woodfire and the probe targets (every re-send carries
+  the live probe targets, otherwise they would be cleared). A duration change
+  sets a new countdown; other changes send the time that is left, so the timer
+  does not restart.
 - **Idle** (including Done): changes only update an in-memory cook plan.
-  Start Cook (or the `ninja_woodfire.start_cook` action) sends it. The plan
-  resets to Grill LO, 30 minutes, woodfire off when Home Assistant restarts.
+  Start Cook (or the `ninja_woodfire.start_cook` action) sends it; probe
+  targets are only sent for probes that are plugged in. The plan resets to
+  Grill LO, 30 minutes, woodfire off, no probe targets when Home Assistant
+  restarts.
 - **Stop Cook** sends the stop command of the official app: mode 1,
   temperature 0, duration 0. Mode 1 is also Grill, so stop is a separate code
   path, not recognised by its mode.
+- **Power On** sends the same stop command while the grill is off: it wakes
+  the grill without starting a cook. A switched-off grill that is plugged in
+  keeps broadcasting; header field 2 is 3 when it is off and 9 during the
+  "bye" before the display goes dark (4 idle, 5–7 seen while on), and State
+  is then `Off`. There is no command to switch the grill off.
 
 ### Command cycle
 

@@ -53,6 +53,7 @@ def _pack(values: list[tuple[int, int]]) -> bytes:
 class GrillBroadcast:
     """Fields of one grill broadcast, by meaning."""
 
+    power: int = 4                # header[2]: 4 on, 3 off, 9 "bye"
     mode: int = 0                 # header[3]
     phase: int = 0                # header[4]: 2 igniting, 3 preheating, 4 cooking, 8 lid open
     progress: int = 0             # header[5]: igniting / preheating dots
@@ -71,6 +72,7 @@ class GrillBroadcast:
 
     def plaintext(self) -> bytes:
         header = [0] * len(HEADER_WIDTHS)
+        header[2] = self.power
         header[3] = self.mode
         header[4] = self.phase
         header[5] = self.progress

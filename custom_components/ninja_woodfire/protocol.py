@@ -16,7 +16,7 @@ class ProbeState:
     # Target in °C: the manual target, or the temperature of the chosen
     # food/doneness preset. None for an unknown preset.
     desired_temp_c: int | None = None
-    # The chosen preset, e.g. "Beef Medium 5"; None for a manual target.
+    # The chosen preset, e.g. "Beef Medium (53 °C)"; None for a manual target.
     preset: str | None = None
     # Indices of the preset (food 1-5, doneness position from 0); 0/0 if manual.
     preset_food: int = 0

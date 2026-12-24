@@ -105,9 +105,11 @@ UPDATE_INTERVAL = 10
 # in that food's doneness list (from 0). Temperatures in °C, from the app.
 PROBE_PRESETS: dict[int, tuple[str, tuple[tuple[str, int], ...]]] = {
     1: ("Beef", (
-        ("Rare 1", 42), ("Rare 2", 44), ("M. Rare 3", 47), ("M. Rare 4", 50),
-        ("Medium 5", 53), ("Medium 6", 56), ("M. Well 7", 59), ("M. Well 8", 62),
-        ("Well 9", 65),
+        # The grill numbers these 1-9; the temperature in the option name
+        # already tells the two of each doneness apart.
+        ("Rare", 42), ("Rare", 44), ("Med Rare", 47), ("Med Rare", 50),
+        ("Medium", 53), ("Medium", 56), ("Med Well", 59), ("Med Well", 62),
+        ("Well", 65),
     )),
     2: ("Chicken", (("Well", 74),)),
     3: ("Pork", (("Medium", 65), ("Med Well", 70), ("Well", 75))),
@@ -124,11 +126,26 @@ PROBE_TARGET_MAX = 99
 PROBE_TARGET_DEFAULT = 75
 
 # Option names for the probe preset selects: "Off", "Manual", then every preset
-# as "<food> <doneness>" mapped to (food, doneness position).
+# as "<food> <doneness> (<temp>)" mapped to (food, doneness position), with
+# the temperature in °C or °F to match Home Assistant's unit system.
 PROBE_OFF = "Off"
 PROBE_MANUAL = "Manual"
-PROBE_PRESET_OPTIONS: dict[str, tuple[int, int]] = {
-    f"{food} {level}": (food_id, index)
-    for food_id, (food, levels) in PROBE_PRESETS.items()
-    for index, (level, _temp) in enumerate(levels)
-}
+
+
+def probe_preset_name(food_id: int, index: int, fahrenheit: bool = False) -> str | None:
+    """Option name of a preset, or None if the grill sent an unknown one."""
+    food = PROBE_PRESETS.get(food_id)
+    if food is None or not 0 <= index < len(food[1]):
+        return None
+    level, temp = food[1][index]
+    shown = f"{round(temp * 9 / 5 + 32)} °F" if fahrenheit else f"{temp} °C"
+    return f"{food[0]} {level} ({shown})"
+
+
+def probe_preset_options(fahrenheit: bool = False) -> dict[str, tuple[int, int]]:
+    """Every preset's option name mapped to (food, doneness position)."""
+    return {
+        probe_preset_name(food_id, index, fahrenheit): (food_id, index)
+        for food_id, (_food, levels) in PROBE_PRESETS.items()
+        for index in range(len(levels))
+    }

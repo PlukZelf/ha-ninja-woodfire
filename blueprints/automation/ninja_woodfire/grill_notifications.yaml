@@ -23,8 +23,10 @@ blueprint:
     notification, not two.
 
 
-    Every notification opens the grill's device page when you tap it, and the
-    automation is listed under "Related" on that page. Titles and messages can
+    A grill that drops out of range and comes back does not repeat a
+    notification for the phase it is still in. Every notification opens the
+    grill's device page when you tap it, and the automation is listed under
+    "Related" on that page. Titles and messages can
     be changed in the sections below, for example into your own language.
   domain: automation
   source_url: https://github.com/PlukZelf/ha-ninja-woodfire/blob/main/blueprints/automation/ninja_woodfire/grill_notifications.yaml

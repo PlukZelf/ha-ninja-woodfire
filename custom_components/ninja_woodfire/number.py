@@ -6,13 +6,13 @@ they show and change the cook plan used by "Start cook".
 
 from __future__ import annotations
 
-from homeassistant.components.number import NumberEntity, NumberMode
+from homeassistant.components.number import NumberDeviceClass, NumberEntity, NumberMode
 from homeassistant.const import UnitOfTemperature, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import NinjaWoodfireConfigEntry
-from .const import GRILL_MODE, PROBE_TARGET_MAX, PROBE_TARGET_MIN
+from .const import GRILL_MODE, MODE_LIMITS, PROBE_TARGET_MAX, PROBE_TARGET_MIN
 from .entity import NinjaControlEntity
 from .gatt_crypto import ProbeCommand
 
@@ -36,6 +36,9 @@ class NinjaCookTemperature(NinjaControlEntity, NumberEntity):
 
     _attr_name = "Cook Temperature"
     _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    # Temperature device class: Home Assistant shows and takes the value in the
+    # user's unit (°C or °F) and converts it.
+    _attr_device_class = NumberDeviceClass.TEMPERATURE
     _attr_mode = NumberMode.BOX
     _attr_icon = "mdi:thermometer"
 
@@ -66,7 +69,14 @@ class NinjaCookTemperature(NinjaControlEntity, NumberEntity):
         return self.control.plan.temp_c
 
     async def async_set_native_value(self, value: float) -> None:
-        await self.control.async_set_temperature(int(value))
+        celsius = round(value)
+        if self.hass.config.units.temperature_unit != UnitOfTemperature.CELSIUS:
+            # A value typed in °F rarely lands on a step of the grill: use the
+            # nearest temperature the grill allows in this mode.
+            limits = MODE_LIMITS.get(self.control.mode)
+            if limits:
+                celsius = limits.fit_temp(celsius)
+        await self.control.async_set_temperature(celsius)
 
 
 class NinjaCookTime(NinjaControlEntity, NumberEntity):
@@ -106,6 +116,9 @@ class NinjaProbeTarget(NinjaControlEntity, NumberEntity):
     """
 
     _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    # Temperature device class: Home Assistant shows and takes the value in the
+    # user's unit (°C or °F) and converts it.
+    _attr_device_class = NumberDeviceClass.TEMPERATURE
     _attr_native_min_value = PROBE_TARGET_MIN
     _attr_native_max_value = PROBE_TARGET_MAX
     _attr_native_step = 1
@@ -132,4 +145,4 @@ class NinjaProbeTarget(NinjaControlEntity, NumberEntity):
         return target.target_c if target.configured else None
 
     async def async_set_native_value(self, value: float) -> None:
-        await self.control.async_set_probe(self._index, ProbeCommand(target_c=int(value)))
+        await self.control.async_set_probe(self._index, ProbeCommand(target_c=round(value)))

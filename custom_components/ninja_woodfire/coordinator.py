@@ -90,7 +90,8 @@ class NinjaWoodfireCoordinator(DataUpdateCoordinator[NinjaState]):
         """Whether the grill is currently considered connected.
 
         Connected means the Connect switch is on and a complete broadcast
-        was received recently (the grill sends none when it is off).
+        was received recently and it does not say the grill is off (a
+        switched-off grill that is plugged in keeps broadcasting).
         """
         if not self._connect_enabled:
             return False

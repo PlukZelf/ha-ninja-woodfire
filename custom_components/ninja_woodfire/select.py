@@ -7,6 +7,7 @@ it shows and changes the mode of the cook plan used by "Start cook".
 from __future__ import annotations
 
 from homeassistant.components.select import SelectEntity
+from homeassistant.const import UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -18,9 +19,9 @@ from .const import (
     MODE_LIMITS,
     PROBE_MANUAL,
     PROBE_OFF,
-    PROBE_PRESET_OPTIONS,
-    PROBE_PRESETS,
     PROBE_TARGET_DEFAULT,
+    probe_preset_name,
+    probe_preset_options,
 )
 from .entity import NinjaControlEntity
 from .gatt_crypto import NO_PROBE, ProbeCommand
@@ -90,7 +91,6 @@ class NinjaProbePresetSelect(NinjaControlEntity, SelectEntity):
     """Off, a manual target, or a food/doneness preset for probe 1 or 2."""
 
     _attr_icon = "mdi:food-steak"
-    _attr_options = [PROBE_OFF, PROBE_MANUAL, *PROBE_PRESET_OPTIONS]
 
     def __init__(self, coordinator, index: int) -> None:
         super().__init__(coordinator, f"probe{index}_preset")
@@ -107,16 +107,21 @@ class NinjaProbePresetSelect(NinjaControlEntity, SelectEntity):
         )
 
     @property
+    def _fahrenheit(self) -> bool:
+        return self.hass.config.units.temperature_unit == UnitOfTemperature.FAHRENHEIT
+
+    @property
+    def options(self) -> list[str]:
+        return [PROBE_OFF, PROBE_MANUAL, *probe_preset_options(self._fahrenheit)]
+
+    @property
     def current_option(self) -> str | None:
         target = self.control.probe(self._index)
         if not target.configured:
             return PROBE_OFF
         if not target.preset:
             return PROBE_MANUAL
-        food = PROBE_PRESETS.get(target.food)
-        if food is None or target.doneness >= len(food[1]):
-            return None
-        return f"{food[0]} {food[1][target.doneness][0]}"
+        return probe_preset_name(target.food, target.doneness, self._fahrenheit)
 
     async def async_select_option(self, option: str) -> None:
         if option == PROBE_OFF:
@@ -126,6 +131,6 @@ class NinjaProbePresetSelect(NinjaControlEntity, SelectEntity):
             keep = current.target_c if current.configured and not current.preset else 0
             target = ProbeCommand(target_c=keep or PROBE_TARGET_DEFAULT)
         else:
-            food, doneness = PROBE_PRESET_OPTIONS[option]
+            food, doneness = probe_preset_options(self._fahrenheit)[option]
             target = ProbeCommand(preset=True, food=food, doneness=doneness)
         await self.control.async_set_probe(self._index, target)

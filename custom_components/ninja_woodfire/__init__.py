@@ -17,6 +17,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.typing import ConfigType
 
 from .const import CONF_ADDRESS, CONF_CONNECT_ENABLED, COOK_MODE_SLUGS, DOMAIN, MODE_LIMITS
+from .frontend import async_setup_frontend
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -83,6 +84,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         )
 
     hass.services.async_register(DOMAIN, SERVICE_START_COOK, _start_cook, START_COOK_SCHEMA)
+    await async_setup_frontend(hass)
     return True
 
 

@@ -199,11 +199,15 @@ class NinjaWoodfireControl:
                 probes=self._live_probes(),
             )
         else:
+            was_always = MODE_LIMITS[self.plan.mode].woodfire_always if self.plan.mode in MODE_LIMITS else False
             self.plan.mode = mode
             self.plan.temp_c = limits.fit_temp(self.plan.temp_c)
             self.plan.minutes = limits.fit_minutes(self.plan.minutes)
             if limits.woodfire_always:
                 self.plan.woodfire = True
+            elif was_always:
+                # Leaving Smoke: woodfire was forced on, back to the default (off).
+                self.plan.woodfire = False
             self._notify()
 
     async def async_set_temperature(self, celsius: int) -> None:
@@ -303,6 +307,8 @@ class NinjaWoodfireControl:
         woodfire: bool | None = None,
     ) -> None:
         """Start a cook. Missing values come from the cook plan."""
+        if self.is_off:
+            raise ControlNotReady("The grill is off. Press Power On first.")
         if self.is_cooking:
             raise ControlNotReady(
                 "The grill is already cooking. Change mode, temperature or time "
@@ -349,9 +355,25 @@ class NinjaWoodfireControl:
         )
         return p1, p2
 
+    @property
+    def is_off(self) -> bool:
+        """Switched off but plugged in: it still broadcasts and takes commands."""
+        state = self._coordinator.data
+        return state is not None and state.state == "Off"
+
     async def async_stop_cook(self) -> None:
         if not self.is_cooking:
             raise ControlNotReady("The grill is not cooking.")
+        await self._send(mode=STOP_MODE, temp_c=0, seconds=0, woodfire=False)
+
+    async def async_power_on(self) -> None:
+        """Switch the grill on from standby.
+
+        The stop command wakes it without starting anything (live confirmed
+        24-12-2026): the display turns on and the grill is idle.
+        """
+        if not self.is_off:
+            raise ControlNotReady("The grill is already on.")
         await self._send(mode=STOP_MODE, temp_c=0, seconds=0, woodfire=False)
 
     # ------------------------------------------------------------ transport

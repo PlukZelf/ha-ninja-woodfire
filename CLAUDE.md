@@ -491,12 +491,14 @@ connectedToBluetooth / connectedToInternet / error
   - Woodfire komt tijdens een cook uit de broadcast (h11). "Done" telt als
     idle (nieuwe cook kan klaargezet en gestart worden). Een modewissel zet
     temp/tijd binnen de grenzen van de nieuwe mode.
-- Entiteiten: `select.py` (Cook Mode, Grill Level LO/MED/HI), `number.py`
-  (Target Temperature — niet in Grill-mode — en Cook Time, met min/max/stap per
-  mode uit `const.MODE_LIMITS`), `switch.py` (Woodfire + Connect-scantoggle),
-  `button.py` (Start/Stop Cook), sensors (State, Preheat Progress, Grill
-  Temperature, Time Remaining, probe 1/2 temp + target), binary_sensors
-  (Connected, Lid, probe plugged). Verwijderde entiteiten worden bij setup uit
+- Entiteiten: `select.py` (Cook Mode, Grill Level LO/MED/HI, Probe 1/2 Preset:
+  Off/Manual/voedsel+gaarheid), `number.py` (Cook Temperature — niet in
+  Grill-mode — en Cook Time, met min/max/stap per mode uit `const.MODE_LIMITS`;
+  Probe 1/2 Target 40–99 °C), `switch.py` (Woodfire + Connect-scantoggle),
+  `button.py` (Start/Stop Cook, Power On), sensors (State incl. "Turn food", Preheat
+  Progress, Grill Temperature, Time Remaining, Probe 1/2 Temperature),
+  binary_sensors (Connected, Lid, probe plugged). Probe-controls zijn alleen
+  beschikbaar als de probe is aangesloten. Verwijderde entiteiten worden bij setup uit
   het entity registry gehaald (`_REMOVED_ENTITY_KEYS` in `__init__.py`).
 - **Modes van de Woodfire Pro Connect XL** (commando én advert header[3]),
   allemaal live bevestigd (24-12-2026), met de grenzen van het paneel
@@ -519,6 +521,9 @@ connectedToBluetooth / connectedToInternet / error
     per stap, ~50 s per puntje bij ontsteken). Kan stappen overslaan als de
     grill al heet is; bevriest daarna (dus alleen tonen in fase 2/3).
   - h9 = hoogste bit van de doeltemperatuur (h19 is 8 bits): HI = 256+9.
+  - h2 = aan/uit (live 24-12-2026): 3 uit (standby), 9 "bye" (~3 s bij
+    uitzetten), 4 aan/idle; 5, 6, 7 gezien terwijl aan (7 vooral tijdens
+    koken). 3 en 9 → State "Off" (`advert.POWER_OFF`).
   - h10 = deksel open (ook als idle). h11 = woodfire. h12 = preheat
     overgeslagen (grill al heet, vermoedelijk). h7 = 1 bij een probe-cook.
   - h13 tijd over, h18 ingestelde tijd (s). h14 "grilltemp" in °F volgt de
@@ -533,7 +538,7 @@ connectedToBluetooth / connectedToInternet / error
     de app-tabel (EU) in `const.PROBE_PRESETS`, live bevestigd 24-12-2026.
     Een voorkeuze kan alleen bij het starten gekozen worden, niet tijdens een cook.
   - **Probe in het commando** (live bevestigd 24-12-2026, Mac): payload-bytes
-    10-15 = probe 1, 16-21 = probe 2 (aanname, één probe getest), byte 22 =
+    10-15 = probe 1, 16-21 = probe 2 (live bevestigd 24-12-2026 vanuit HA), byte 22 =
     skip_preheat. Per probe: doeltemp u16 LE °C, soort (0 handmatig, 1
     voorkeuze), voedsel, gaarheid, ingesteld (1). Alles 0 = geen probe-doel.
     Via BLE kan het probe-doel óók tijdens een cook gewijzigd worden (paneel
@@ -544,7 +549,10 @@ connectedToBluetooth / connectedToInternet / error
     tijdens een cook op het paneel moeten bevestigd worden (piep).
   - Het commando-veld seconds = nieuwe timer (bij aanpassen de resterende tijd
     sturen). Woodfire is niet tijdens een cook te wijzigen (grill geeft
-    foutpiep). De grill kan niet via BLE aangezet worden (uit = geen broadcast).
+    foutpiep). **Herzien 24-12-2026:** een uitgeschakelde grill met stekker erin
+    blijft uitzenden én neemt commando's aan; het stopcommando zet hem aan
+    (display aan, idle, geen cook) = knop Power On. Uitzetten via BLE kan
+    niet (geen commando in de app; stop op een idle grill doet niets).
 - `commands.py`, `grillcore_native.py`, de map `lib/`: blijven verwijderd
   (waren voor een oude GATT-connect-aanpak). Niet opnieuw aanmaken.
 

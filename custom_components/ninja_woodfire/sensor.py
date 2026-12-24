@@ -62,9 +62,11 @@ SENSOR_DESCRIPTIONS: tuple[NinjaSensorDescription, ...] = (
     NinjaSensorDescription(
         key="time_left",
         name="Time Remaining",
-        # Bare duration-in-seconds (no state_class/precision) so the
-        # frontend renders H:MM:SS instead of a raw number.
+        # The grill reports seconds; shown in whole minutes by default (the
+        # user can pick another unit in the entity settings).
         native_unit_of_measurement=UnitOfTime.SECONDS,
+        suggested_unit_of_measurement=UnitOfTime.MINUTES,
+        suggested_display_precision=0,
         device_class=SensorDeviceClass.DURATION,
         value_fn=lambda s: s.oven_time_left_s if s.cook_mode_index else None,
     ),

@@ -14,6 +14,11 @@ _LOGGER = logging.getLogger(__name__)
 # Cook mode by the grill's own number (header field 3); 0 = no cook.
 COOK_MODE_BY_INDEX = {0: "NotSet", **COOK_MODES}
 
+# Power state in header[2] (confirmed live 24-12-2026): 3 off (standby, the
+# grill still broadcasts while it is plugged in), 9 the "bye" shown for a few
+# seconds when it is switched off. Seen while on: 4 idle, 5, 6 and 7 (cooking).
+POWER_OFF = (3, 9)
+
 # Cook phase values of header[4] (confirmed live).
 PHASE_IDLE_OR_DONE = 0
 PHASE_IGNITING = 2
@@ -79,7 +84,9 @@ def build_state_from_halves(half1: bytes, half2: bytes) -> NinjaState:
     message = int(header[17])
     state.lid_open = bool(header[10])
     state.woodfire = bool(header[11])
-    if not state.cook_mode_index:
+    if int(header[2]) in POWER_OFF:
+        state.state = "Off"
+    elif not state.cook_mode_index:
         state.state = "Idle"
     elif phase == PHASE_IGNITING:
         state.state = "Igniting"

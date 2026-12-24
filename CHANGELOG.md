@@ -4,6 +4,31 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog, and this project follows semantic versioning (0.x releases).
 
+## Unreleased
+
+### Added
+
+- **Dashboard card** (`custom:ninja-woodfire-card`), installed with the
+  integration. Own look in the colours of the icon, light or dark following
+  the Home Assistant theme. Cook modes and grill level as buttons; cook
+  temperature, cook time and probe target can be typed or changed with − and
+  +; a ring for preheat progress, time left or probe temperature; probe tiles;
+  Start, Stop and Power On. Only what applies right now is shown.
+- **Power On** button: switches on a grill that is off but plugged in.
+- State **Off** when the grill is switched off: a plugged-in grill keeps
+  broadcasting, so it no longer looks online and idle.
+- Temperatures can be set in °F when Home Assistant uses °F (Cook Temperature
+  and probe targets now have the temperature device class).
+
+### Changed
+
+- Probe preset names show their temperature, in the unit of Home Assistant,
+  for example `Beef Medium (53 °C)`. The Beef step numbers are gone.
+- Time Remaining is shown in minutes by default.
+- Woodfire goes back off when you leave Smoke while setting up a cook.
+- Probe 2 in the cook command, Grill Level and cook mode changes during a cook
+  are now live confirmed.
+
 ## 0.7.0
 
 ### Added
