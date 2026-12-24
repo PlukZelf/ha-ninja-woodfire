@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog, and this project follows semantic versioning (0.x releases).
 
-## Unreleased
+## 0.9.0
 
 ### Added
 
@@ -21,6 +21,8 @@ The format is based on Keep a Changelog, and this project follows semantic versi
 ### Changed
 
 - Dashboard card: the `logo` option is gone; the card always shows the icon.
+- Dashboard card: no wider than about a phone screen, centred (for example in
+  a Panel view).
 - Releases list the changes from this changelog.
 - README shows a picture of the dashboard card.
 
