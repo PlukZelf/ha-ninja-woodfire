@@ -64,7 +64,7 @@ class GrillBroadcast:
     probe1_temp: int = 0          # header[15]
     probe2_temp: int = 0          # header[16]
     add_food: bool = False        # header[17] = 1
-    message: int = 0              # header[17]: 6 done, 7 get food
+    message: int = 0              # header[17]: 6 done, 7 get food, 15/13 probe cook
     time_set_s: int = 0           # header[18]
     target_c: int = 0             # header[19] + high bit in header[9]
     probe1: dict = field(default_factory=dict)  # plugged, active, target, preset
@@ -94,10 +94,11 @@ class GrillBroadcast:
             block[1] = int(probe.get("plugged", False))
             block[2] = int(probe.get("active", False))
             block[3] = int(probe.get("preset", False))
-            block[4] = 1 if probe.get("preset") else 0
+            block[4] = probe.get("status", 1 if probe.get("preset") else 0)
             block[5] = probe.get("food", 0)
             block[6] = probe.get("doneness", 0)
             block[7] = probe.get("target", 75 if probe.get("preset") else 0)
+            block[8] = probe.get("rest", 0)
             values += list(zip(PROBE_WIDTHS, block))
         values.append((FINAL_WIDTH, 0))
         return _pack(values)

@@ -139,3 +139,9 @@ def test_probe_targets_in_cook_command() -> None:
 def test_no_probe_target_is_all_zero() -> None:
     ct = gc.build_cook_command(FAKE_MAC, b"\x01\x02\x03\x04", mode=5, temp_c=150, seconds=1500)
     assert _decrypt_write(FAKE_MAC, ct)[17 + 10 : 17 + 23] == bytes(13)
+
+
+def test_skip_preheat_is_payload_byte_22() -> None:
+    """Live confirmed 24-12-2026: byte 22 = 1 ends the preheat."""
+    ct = gc.build_cook_command(FAKE_MAC, b"\x01\x02\x03\x04", mode=5, temp_c=160, seconds=600, skip_preheat=True)
+    assert _decrypt_write(FAKE_MAC, ct)[17 : 17 + 23].hex() == "0a000500a0005802000000000000000000000000000001"

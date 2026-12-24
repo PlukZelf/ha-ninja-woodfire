@@ -17,7 +17,12 @@ async def async_setup_entry(
 ) -> None:
     coordinator = entry.runtime_data
     async_add_entities(
-        [NinjaStartButton(coordinator), NinjaStopButton(coordinator), NinjaPowerOnButton(coordinator)]
+        [
+            NinjaStartButton(coordinator),
+            NinjaStopButton(coordinator),
+            NinjaSkipPreheatButton(coordinator),
+            NinjaPowerOnButton(coordinator),
+        ]
     )
 
 
@@ -56,3 +61,20 @@ class NinjaPowerOnButton(NinjaControlEntity, ButtonEntity):
 
     async def async_press(self) -> None:
         await self.control.async_power_on()
+
+
+class NinjaSkipPreheatButton(NinjaControlEntity, ButtonEntity):
+    """End the preheat now; only available while the grill is preheating."""
+
+    _attr_name = "Skip Preheat"
+    _attr_icon = "mdi:skip-next"
+
+    def __init__(self, coordinator) -> None:
+        super().__init__(coordinator, "skip_preheat")
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.control.is_preheating
+
+    async def async_press(self) -> None:
+        await self.control.async_skip_preheat()

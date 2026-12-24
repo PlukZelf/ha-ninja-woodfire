@@ -6,11 +6,23 @@ The format is based on Keep a Changelog, and this project follows semantic versi
 
 ## Unreleased
 
+### Added
+
+- **Skip Preheat** button (also on the dashboard card): ends the preheat so the
+  grill goes straight to "add food". Only while preheating; live confirmed.
+- State **Resting**: after a probe cook the meat rests for 5 minutes ("rest"
+  on the display).
+
 ### Changed
 
 - Dashboard card: the `logo` option is gone; the card always shows the icon.
 - Releases list the changes from this changelog.
 - README shows a picture of the dashboard card.
+
+### Fixed
+
+- A probe cook showed `Cooking` where the grill showed "add food" or "done"
+  (the grill uses other codes for a probe cook).
 
 ## 0.8.0
 

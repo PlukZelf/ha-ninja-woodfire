@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 
 from .advert_decode import decode as decode_fields
-from .const import COOK_MODES, PROBE_PRESETS
+from .const import COOK_MODES, PROBE_PRESETS, probe_preset_name
 from .crypto import decode_advert_half
 from .protocol import NinjaState, ProbeState
 
@@ -24,12 +24,20 @@ PHASE_IDLE_OR_DONE = 0
 PHASE_IGNITING = 2
 PHASE_PREHEATING = 3
 PHASE_COOKING = 4
+PHASE_PROBE_COOKING = 5  # cooking in a probe cook (live 24-12-2026)
 PHASE_LID_OPEN = 8
 
 # Display message codes of header[17] (confirmed live).
-MESSAGE_ADD_FOOD = 1
+# 15 is "add food" in a probe cook, 13 "done" after the rest of a probe cook
+# (stays until the cook is stopped). Both live confirmed 24-12-2026.
+MESSAGES_ADD_FOOD = (1, 15)
 MESSAGE_TURN_FOOD = 4  # "flip", ~10 s halfway the cook (live confirmed 24-12-2026)
-MESSAGES_DONE = (6, 7)  # "done", then "get food"
+MESSAGES_DONE = (6, 7, 13)  # "done", then "get food"; 13 after a probe rest
+
+# Probe status in probe block field 4 (live 24-12-2026): 1, 3 and 4 while
+# heating / at target, 5 resting (rest seconds count up in field 8, for 5
+# minutes), 6 done.
+PROBE_STATUS_RESTING = 5
 
 # Expected encrypted half lengths.
 HALF1_LEN = 20
@@ -88,17 +96,21 @@ def build_state_from_halves(half1: bytes, half2: bytes) -> NinjaState:
         state.state = "Off"
     elif not state.cook_mode_index:
         state.state = "Idle"
+    elif message in MESSAGES_DONE:
+        state.state = "Done"
     elif phase == PHASE_IGNITING:
         state.state = "Igniting"
     elif phase == PHASE_PREHEATING:
         state.state = "Preheating"
     elif phase == PHASE_IDLE_OR_DONE:
-        # Done, or the few seconds between a stop and the mode going to 0.
-        state.state = "Done" if message in MESSAGES_DONE else "Idle"
-    elif message == MESSAGE_ADD_FOOD:
+        # The few seconds between a stop and the mode going to 0.
+        state.state = "Idle"
+    elif message in MESSAGES_ADD_FOOD:
         state.state = "Add food"
     elif message == MESSAGE_TURN_FOOD:
         state.state = "Turn food"
+    elif PROBE_STATUS_RESTING in (probes[0][4], probes[1][4]):
+        state.state = "Resting"
     else:
         state.state = "Cooking"
     state.progress = (
@@ -123,8 +135,8 @@ def build_state_from_halves(half1: bytes, half2: bytes) -> NinjaState:
             desired = None
             food = PROBE_PRESETS.get(block[5])
             if food and block[6] < len(food[1]):
-                doneness, desired = food[1][block[6]]
-                preset = f"{food[0]} {doneness}"
+                desired = food[1][block[6]][1]
+                preset = probe_preset_name(block[5], block[6])
         return ProbeState(
             plugged_in=bool(block[1]),
             active=bool(block[2]),
@@ -133,6 +145,8 @@ def build_state_from_halves(half1: bytes, half2: bytes) -> NinjaState:
             preset_food=block[5] if block[3] else 0,
             preset_doneness=block[6] if block[3] else 0,
             current_temp_c=temp,
+            status=block[4],
+            rest_s=block[8] if block[4] == PROBE_STATUS_RESTING else 0,
         )
 
     p1 = probe(probes[0], header[15])

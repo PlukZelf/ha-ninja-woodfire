@@ -6,7 +6,7 @@
 // right now is shown.
 
 const IDLE = ["Idle", "Done"];
-const COOKING = ["Igniting", "Preheating", "Add food", "Cooking", "Turn food"];
+const COOKING = ["Igniting", "Preheating", "Add food", "Cooking", "Turn food", "Resting"];
 const HEATING = ["Igniting", "Preheating"];
 const NO_PROBE = ["Off", "unavailable", "unknown"];
 
@@ -27,6 +27,7 @@ const STATUS_STYLE = {
   "Add food": "orange",
   Cooking: "orange",
   "Turn food": "orange",
+  Resting: "blue",
   Done: "blue",
 };
 
@@ -115,6 +116,9 @@ button:disabled { cursor: default; opacity: 0.55; }
   display: flex; align-items: center; justify-content: center; gap: 10px; }
 .action.start { background: linear-gradient(160deg, #F59E0B, #EA580C); color: #141B26; }
 .action.stop { background: #41BDF5; color: #0B1A26; }
+.skip { min-height: 40px; border-radius: 10px; border: 1px solid #F59E0B; background: transparent; color: var(--nw-fg);
+  font-size: 14px; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.skip ha-icon { color: #F59E0B; --mdc-icon-size: 18px; }
 .off { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 20px 0 6px; text-align: center; }
 .power { width: 104px; height: 104px; border-radius: 999px; border: 0; background: linear-gradient(160deg, #F59E0B, #EA580C);
   color: #141B26; box-shadow: 0 0 0 8px rgba(245,158,11,0.15); display: flex; align-items: center; justify-content: center; }
@@ -279,6 +283,9 @@ class NinjaWoodfireCard extends HTMLElement {
       const cooking = COOKING.includes(state);
       const idle = IDLE.includes(state);
       if (cooking || state === "Done") parts.push(this._hero(state));
+      if (state === "Preheating" && this._has("skip_preheat")) {
+        parts.push(`<button class="skip" data-press="skip_preheat"><ha-icon icon="mdi:skip-next"></ha-icon>Skip preheat</button>`);
+      }
       parts.push(this._modes());
       if (this._has("grill_level")) parts.push(this._level());
       if (this._has("cook_temperature")) parts.push(this._field("cook_temperature", "Cook temperature"));
@@ -345,6 +352,11 @@ class NinjaWoodfireCard extends HTMLElement {
       value = "Ready";
       caption = "add food";
       stats.push(["Target", target]);
+    } else if (state === "Resting") {
+      pct = 1;
+      value = "Rest";
+      caption = "resting";
+      color = "#41BDF5";
     } else if (state === "Done") {
       pct = 1;
       value = "Done";

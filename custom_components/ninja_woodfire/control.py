@@ -67,7 +67,7 @@ class ControlNotReady(HomeAssistantError):
 
 
 # States in which a cook is running (the grill accepts adjustments).
-COOKING_STATES = ("Igniting", "Preheating", "Add food", "Cooking", "Turn food")
+COOKING_STATES = ("Igniting", "Preheating", "Add food", "Cooking", "Turn food", "Resting")
 
 
 @dataclass
@@ -280,6 +280,7 @@ class NinjaWoodfireControl:
         temp_c: int | None = None,
         seconds: int | None = None,
         probes: tuple[ProbeCommand, ProbeCommand] | None = None,
+        skip_preheat: bool = False,
     ) -> None:
         """Re-send the running cook with one setting changed."""
         state = self._coordinator.data
@@ -294,7 +295,19 @@ class NinjaWoodfireControl:
             seconds=seconds,
             woodfire=state.woodfire,
             probes=probes if probes is not None else self._live_probes(),
+            skip_preheat=skip_preheat,
         )
+
+    @property
+    def is_preheating(self) -> bool:
+        state = self._coordinator.data
+        return state is not None and state.state == "Preheating"
+
+    async def async_skip_preheat(self) -> None:
+        """End the preheat now: the grill goes to "add food" (like the app)."""
+        if not self.is_preheating:
+            raise ControlNotReady("Preheat can only be skipped while the grill is preheating.")
+        await self._send_adjusted(skip_preheat=True)
 
     # --------------------------------------------------------- start / stop
 
@@ -386,6 +399,7 @@ class NinjaWoodfireControl:
         seconds: int,
         woodfire: bool,
         probes: tuple[ProbeCommand, ProbeCommand] = (NO_PROBE, NO_PROBE),
+        skip_preheat: bool = False,
     ) -> None:
         try:
             mac = gatt_crypto.mac_bytes_from_address(self._address)
@@ -400,7 +414,7 @@ class NinjaWoodfireControl:
         async with self._lock:
             try:
                 async with asyncio.timeout(CONTROL_CONNECT_TIMEOUT):
-                    await self._run_command_cycle(mac, mode, temp_c, seconds, woodfire, probes)
+                    await self._run_command_cycle(mac, mode, temp_c, seconds, woodfire, probes, skip_preheat)
             except ControlNotReady:
                 raise
             except (TimeoutError, asyncio.TimeoutError) as err:
@@ -421,6 +435,7 @@ class NinjaWoodfireControl:
         seconds: int,
         woodfire: bool,
         probes: tuple[ProbeCommand, ProbeCommand] = (NO_PROBE, NO_PROBE),
+        skip_preheat: bool = False,
     ) -> None:
         # Imported here so the module loads without the Bluetooth stack (tests).
         from bleak_retry_connector import (
@@ -476,11 +491,11 @@ class NinjaWoodfireControl:
 
             write2 = gatt_crypto.build_cook_command(
                 mac, counter, mode=mode, temp_c=temp_c, seconds=seconds,
-                woodfire=woodfire, probes=probes,
+                woodfire=woodfire, probes=probes, skip_preheat=skip_preheat,
             )
             _LOGGER.debug(
-                "Sending cook command mode=%s temp=%s secs=%s woodfire=%s probes=%s",
-                mode, temp_c, seconds, woodfire, probes,
+                "Sending cook command mode=%s temp=%s secs=%s woodfire=%s probes=%s skip_preheat=%s",
+                mode, temp_c, seconds, woodfire, probes, skip_preheat,
             )
             await client.write_gatt_char(GATT_WRITE_UUID, write2, response=True)
             await asyncio.sleep(0.5)  # let the grill apply before disconnecting

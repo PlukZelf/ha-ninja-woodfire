@@ -103,3 +103,34 @@ def test_power_state_in_header(power: int, expected: str) -> None:
     from .conftest import GrillBroadcast
 
     assert build_state_from_halves(*GrillBroadcast(power=power).halves()).state == expected
+
+
+@pytest.mark.parametrize(
+    ("phase", "message", "status", "lid", "expected"),
+    [
+        # Probe cook, as seen live 24-12-2026 (probe already at its target).
+        (5, 1, 1, False, "Add food"),
+        (5, 15, 4, False, "Add food"),
+        (5, 0, 5, True, "Resting"),
+        (5, 0, 5, False, "Resting"),
+        (5, 13, 6, False, "Done"),
+        (5, 13, 6, True, "Done"),
+        (5, 0, 1, False, "Cooking"),
+        # Timed cook.
+        (4, 0, 0, False, "Cooking"),
+        (0, 6, 0, False, "Done"),
+        (0, 7, 0, False, "Done"),
+        (0, 0, 0, False, "Idle"),
+    ],
+)
+def test_probe_cook_states(phase, message, status, lid, expected) -> None:
+    """Phase 5, messages 15/13 and probe status 5 (rest) of a probe cook."""
+    from .conftest import GrillBroadcast
+
+    probe = {"plugged": True, "active": True, "target": 8, "status": status, "rest": 42}
+    state = build_state_from_halves(
+        *GrillBroadcast(mode=5, phase=phase, message=message, lid_open=lid, probe2=probe).halves()
+    )
+    assert state.state == expected
+    assert state.probe2.status == status
+    assert state.probe2.rest_s == (42 if status == 5 else 0)

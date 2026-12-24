@@ -45,7 +45,7 @@ ENTITY_KEYS = {
     "number": ["cook_temperature", "cook_time", "probe1_target_temp", "probe2_target_temp"],
     "select": ["cook_mode_select", "grill_level", "probe1_preset", "probe2_preset"],
     "switch": ["woodfire", "connect_enabled"],
-    "button": ["start_cook", "stop_cook", "power_on"],
+    "button": ["start_cook", "stop_cook", "skip_preheat", "power_on"],
 }
 
 
@@ -461,6 +461,19 @@ async def test_idle_settings_only_prepare_the_next_cook(hass: HomeAssistant, moc
 
     await call(hass, "button", "press", eid(hass, "button", "start_cook"))
     assert sent(mock_commands) == [(2, 120, 240 * 60, True)]
+
+
+async def test_skip_preheat(hass: HomeAssistant, mock_commands) -> None:
+    entry = await setup_grill(hass)
+    await broadcast(hass, entry, IDLE)
+    assert state(hass, "button", "skip_preheat") == STATE_UNAVAILABLE
+    await broadcast(hass, entry, COOKING)
+    assert state(hass, "button", "skip_preheat") == STATE_UNAVAILABLE
+    await broadcast(hass, entry, PREHEATING)
+    await call(hass, "button", "press", eid(hass, "button", "skip_preheat"))
+    # The running cook is sent again, unchanged, with skip_preheat set.
+    assert sent(mock_commands) == [(1, 204, 1800, False)]
+    assert mock_commands.await_args_list[-1].args[6] is True
 
 
 async def test_woodfire_off_again_after_smoke(hass: HomeAssistant, mock_commands) -> None:

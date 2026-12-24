@@ -57,7 +57,7 @@ Control
 All control actions send the same cook command: mode, target temperature,
 duration, woodfire and the targets of probe 1 and 2.
 
-- **Cooking** (State is Igniting, Preheating, Add food, Cooking or Turn food):
+- **Cooking** (State is Igniting, Preheating, Add food, Cooking, Turn food or Resting):
   a change is sent straight away; the other values are taken from the grill's
   broadcast, including woodfire and the probe targets (every re-send carries
   the live probe targets, otherwise they would be cleared). A duration change

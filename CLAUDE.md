@@ -511,11 +511,13 @@ connectedToBluetooth / connectedToInternet / error
   niet op dit model (niet aangeboden).
 - **Header-velden live ontcijferd** (23/24-12-2026):
   - h4 = fase: 2 ontsteken ("ING", woodfire), 3 preheaten, 4 op temp/koken,
-    8 deksel open tijdens cook, 0 geen cook of klaar. Na stop: kort mode≠0
+    5 koken bij een probe-cook (live 24-12-2026), 8 deksel open tijdens cook, 0 geen cook of klaar. Na stop: kort mode≠0
     met fase 0, daarna mode 0.
   - h17 = displaymelding: 1 "add food", 4 "flip" (~10 s, precies halverwege
     de timer; live bevestigd 24-12-2026, Grill LO 4 min), 6 "done", 7 "get
-    food"; 2, 3 en 5 nog niet gezien. Deksel open bij "get food" →
+    food", 15 "add food" bij een probe-cook (probe al op doel), 13 "done" na
+    de rust van een probe-cook (blijft staan tot stop, deksel open doet niets),
+    8 één keer gezien (~2 s voor idle na een gestopte probe-cook, mogelijk "End"); 2, 3 en 5 nog niet gezien. Niet af te leiden uit de JS-bundle (die kent alleen fasenamen: infusion, ignition, preheat, add food, cooking, resting). Deksel open bij "get food" →
     idle.
   - h5 = voortgang ontsteken/preheaten: de 8 puntjes op het display (12,5 %
     per stap, ~50 s per puntje bij ontsteken). Kan stappen overslaan als de
@@ -524,8 +526,7 @@ connectedToBluetooth / connectedToInternet / error
   - h2 = aan/uit (live 24-12-2026): 3 uit (standby), 9 "bye" (~3 s bij
     uitzetten), 4 aan/idle; 5, 6, 7 gezien terwijl aan (7 vooral tijdens
     koken). 3 en 9 → State "Off" (`advert.POWER_OFF`).
-  - h10 = deksel open (ook als idle). h11 = woodfire. h12 = preheat
-    overgeslagen (grill al heet, vermoedelijk). h7 = 1 bij een probe-cook.
+  - h10 = deksel open (ook als idle). h11 = woodfire. h12 = onbekend (NIET "preheat overgeslagen": bleef 0 bij een live skip, 24-12-2026). h7 = 1 bij een probe-cook.
   - h13 tijd over, h18 ingestelde tijd (s). h14 "grilltemp" in °F volgt de
     temperatuur bij Grill, maar blijft bij Roast ver onder het doel (bij
     "add food" op 220 °C slechts 139 °F) — wat dit veld meet is nog onduidelijk.
@@ -534,12 +535,16 @@ connectedToBluetooth / connectedToInternet / error
     (vlees+gaarheid; veld 7 is dan GEEN doeltemp, bv. 75 bij rare beef = 42 °C
     op display), 5 = voedsel (1 Beef, 2 Chicken, 3 Pork, 4 Fish, 5 Lamb),
     6 = gaarheid (positie in de lijst van dat voedsel, vanaf 0; bv. Beef
-    Medium 5 = 4), 7 = handmatige doeltemp °C. Temperaturen per voorkeuze uit
+    Medium 5 = 4), 7 = handmatige doeltemp °C, 4 = probe-status (live
+    24-12-2026: 1/3/4 opwarmen/op doel, 5 rust ("rest", 5 min), 6 klaar),
+    8 = rustseconden (telt op tijdens status 5). Status 5 → State "Resting". Temperaturen per voorkeuze uit
     de app-tabel (EU) in `const.PROBE_PRESETS`, live bevestigd 24-12-2026.
     Een voorkeuze kan alleen bij het starten gekozen worden, niet tijdens een cook.
   - **Probe in het commando** (live bevestigd 24-12-2026, Mac): payload-bytes
     10-15 = probe 1, 16-21 = probe 2 (live bevestigd 24-12-2026 vanuit HA), byte 22 =
-    skip_preheat. Per probe: doeltemp u16 LE °C, soort (0 handmatig, 1
+    skip_preheat (live bevestigd 24-12-2026: tijdens preheat de lopende cook
+    opnieuw sturen met byte 22 = 1 → direct "add food"; in het startcommando
+    genegeerd; zonder het byte blijft hij preheaten; knop Skip Preheat). Per probe: doeltemp u16 LE °C, soort (0 handmatig, 1
     voorkeuze), voedsel, gaarheid, ingesteld (1). Alles 0 = geen probe-doel.
     Via BLE kan het probe-doel óók tijdens een cook gewijzigd worden (paneel
     niet). Elke herzending tijdens een cook moet de live probe-doelen

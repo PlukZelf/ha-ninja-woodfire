@@ -261,6 +261,7 @@ def build_cook_command(
     woodfire: bool = False,
     ciphermode: bytes = DEFAULT_CIPHERMODE,
     probes: tuple[ProbeCommand, ProbeCommand] = (NO_PROBE, NO_PROBE),
+    skip_preheat: bool = False,
 ) -> bytes:
     """write2 of a command cycle: a cook command echoing the live ``counter``.
 
@@ -274,5 +275,9 @@ def build_cook_command(
         + int(seconds).to_bytes(4, "little")
         + probes[0].to_bytes()
         + probes[1].to_bytes()
+        # Payload byte 22. Live confirmed 24-12-2026: re-sending the running
+        # cook with this set during preheat ends the preheat ("add food"); set
+        # in the start command it is ignored.
+        + bytes([1 if skip_preheat else 0])
     )
     return _build_message(mac_bytes, counter, ciphermode, payload)

@@ -22,6 +22,9 @@ class ProbeState:
     preset_food: int = 0
     preset_doneness: int = 0
     current_temp_c: int = 0
+    # Probe status (block field 4): 5 resting, 6 done; rest_s counts the rest.
+    status: int = 0
+    rest_s: int = 0
 
 
 @dataclass

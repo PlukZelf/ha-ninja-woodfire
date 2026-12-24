@@ -84,7 +84,7 @@ All entities belong to one device per grill. Entity IDs are based on the device 
 
 | Entity | Type | Description |
 |--------|------|-------------|
-| State | Sensor | `Off`, `Idle`, `Igniting`, `Preheating`, `Add food`, `Cooking`, `Turn food` or `Done`. `Igniting` means the woodfire is being lit (Smoke, or another mode with woodfire on). `Add food` means the grill is at temperature and waits for you to open the lid; the cook timer starts when you do. `Turn food` is shown for about 10 seconds when the grill shows "flip" halfway through the cook. `Done` means the cook has finished ("done" / "get food" on the display) until you open the lid. `Off` means the grill is switched off or out of range. |
+| State | Sensor | `Off`, `Idle`, `Igniting`, `Preheating`, `Add food`, `Cooking`, `Turn food`, `Resting` or `Done`. `Igniting` means the woodfire is being lit (Smoke, or another mode with woodfire on). `Add food` means the grill is at temperature and waits for you to open the lid; the cook timer starts when you do. `Turn food` is shown for about 10 seconds when the grill shows "flip" halfway through the cook. `Resting` comes after a probe cook: the probe has reached its target and the meat rests for 5 minutes ("rest" on the display). `Done` means the cook has finished ("done" / "get food" on the display) until you open the lid; after a probe cook it stays until you stop the cook. `Off` means the grill is switched off or out of range. |
 | Preheat Progress | Sensor | Progress of igniting and preheating in %, following the 8 dots on the display. The grill may skip the last dots when it is already hot. Empty in other phases. |
 | Grill Temperature | Sensor | Temperature measured by the grill, shown in your Home Assistant unit. See Limitations. |
 | Time Remaining | Sensor | Cook time left, in minutes (another unit can be chosen in the entity settings). Only while cooking; stays at the set time during preheating and starts counting after "add food". |
@@ -106,6 +106,7 @@ All entities belong to one device per grill. Entity IDs are based on the device 
 | Woodfire | Switch | Woodfire (wood smoke flavour). Shows the setting of the running cook; can only be changed before a cook starts. Always on for Smoke. |
 | Start Cook | Button | Start a cook with the Cook Mode, Cook Temperature, Cook Time, Woodfire and probe settings. |
 | Stop Cook | Button | End the running cook. |
+| Skip Preheat | Button | End the preheat now: the grill goes straight to "add food". Only while the grill is preheating (like the skip in the Ninja app; it cannot be chosen before the start). |
 | Power On | Button | Switch the grill on when it is off (plugged in, display dark). Starts no cook. |
 | Probe 1 Preset / Probe 2 Preset | Select | `Off`, `Manual`, or a food and doneness preset such as `Beef Medium (53 °C)` (in °F when Home Assistant uses °F) (Beef, Chicken, Pork, Fish, Lamb). Only while that probe is plugged in. |
 | Probe 1 Target / Probe 2 Target | Number | The probe's target temperature, 40–99 °C. Shows the manual target or the temperature of the chosen preset; setting a value makes it a manual target. Only while that probe is plugged in. |

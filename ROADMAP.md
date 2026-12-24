@@ -2,15 +2,11 @@
 
 Open items. For what the integration does today, see [README.md](README.md).
 
-## Control
-
-- [ ] Skip preheat: the cook command has a skip-preheat byte (known position, not yet tested). Test it live and offer it as a Start Cook option.
-
 ## Monitoring
 
 - [ ] Find out what the Grill Temperature field measures: it follows the cooking temperature in Grill mode, but stays well below the target in Roast.
 - [ ] Find out whether the grill reports error codes anywhere Home Assistant can read it.
-- [ ] Display messages 2, 3 and 5 (header field h17) have not been seen yet.
+- [ ] Display messages 2, 3 and 5 (header field h17) have not been seen yet (15 and 13, "add food" and "done" in a probe cook, were found 24-12-2026); 8 was seen once, about 2 seconds before the grill went idle after a stopped probe cook (possibly "End"). The app's phase labels include "infusion" and "resting", which may be among them.
 
 ## Devices
 
@@ -25,3 +21,4 @@ Open items. For what the integration does today, see [README.md](README.md).
 - [x] Phases: igniting, preheating with progress, add food, turn food, done, off.
 - [x] Notifications blueprint (online, add food, turn food, food ready).
 - [x] Dashboard card.
+- [x] Skip Preheat (during preheat).

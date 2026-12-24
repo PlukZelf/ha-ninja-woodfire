@@ -31,7 +31,7 @@ In this document the grill's Bluetooth address is written as `AA:BB:CC:DD:EE:FF`
 
 | Entity | Entity ID (device "Ninja Woodfire") | Type |
 |---|---|---|
-| State | `sensor.ninja_woodfire_state` | Sensor (enum: Off, Idle, Igniting, Preheating, Add food, Cooking, Turn food, Done) |
+| State | `sensor.ninja_woodfire_state` | Sensor (enum: Off, Idle, Igniting, Preheating, Add food, Cooking, Turn food, Resting, Done) |
 | Preheat Progress | `sensor.ninja_woodfire_preheat_progress` | Sensor, % |
 | Lid | `binary_sensor.ninja_woodfire_lid` | Binary sensor (opening) |
 | Grill Temperature | `sensor.ninja_woodfire_grill_temperature` | Sensor, temperature (reported in °F, shown in your unit) |
@@ -105,7 +105,7 @@ All tests must pass before a release.
 | `tests/test_advert.py` | Decryption of the two broadcast halves against known test vectors; rejection of halves with the wrong length; building a complete grill state (mode, temperatures, timer, probes) from a pair of halves; looking up probe food/doneness presets. |
 | `tests/test_control.py` | The control logic, with the Bluetooth command replaced by a recorder: changes while idle only update the cook plan and send nothing; Start Cook sends the plan; explicit start values override the plan; the limits of each cook mode (temperature range and steps, Grill levels, Smoke's cold setting, cook time) and refusals outside them; a mode change moves temperature and time into the new range; Smoke always uses woodfire; Air Crisp and Broil are refused; Start is refused while cooking; a change while cooking keeps the other settings and the time left; woodfire of a running cook comes from the grill and cannot be changed; all cook phases count as cooking and `Done` as idle; Stop sends the stop command and is refused while idle. |
 | `tests/test_gatt_crypto.py` | Command message encoding, using a fake address: key derivation is deterministic; parsing of a Bluetooth address; reading the counter from the grill's connection message and rejecting foreign or short messages; the cook command carries the counter, mode, temperature, time and woodfire fields; probe targets (manual and preset) in the cook command, and all zeros without a probe target; the authentication message fields; random parts differ for every message. |
-| `tests/test_integration.py` | The integration in a running Home Assistant with a simulated grill. Setup: discovery, other devices ignored, already configured, manual address, renaming keeps the Connect setting, all entities created, obsolete entities removed, removing and adding the integration again, unloading. Monitoring: every cook phase (Idle, Igniting, Preheating, Add food, Cooking, Turn food, Done), lid, Grill HI target, number limits per mode, grill temperature in °F converted, probes with manual targets and presets (and an unknown preset), Off when the grill goes out of range. Probe controls: only available while the probe is plugged in, set during a cook, kept when the cook is changed, an idle probe target sent with Start Cook, the manual target range. Connect switch, the passive-scanning Repair issue, the diagnostics download. Control through the entities: the idle cook plan, changes during a cook, Start and Stop, refusals with an error message, Woodfire refused during a cook and unavailable for a cook started on the grill, a failing Bluetooth command. The `start_cook` action: plain, with `device_id`, invalid values, refused while cooking. |
+| `tests/test_integration.py` | The integration in a running Home Assistant with a simulated grill. Setup: discovery, other devices ignored, already configured, manual address, renaming keeps the Connect setting, all entities created, obsolete entities removed, removing and adding the integration again, unloading. Monitoring: every cook phase (Idle, Igniting, Preheating, Add food, Cooking, Turn food, Resting, Done), lid, Grill HI target, number limits per mode, grill temperature in °F converted, probes with manual targets and presets (and an unknown preset), Off when the grill goes out of range. Probe controls: only available while the probe is plugged in, set during a cook, kept when the cook is changed, an idle probe target sent with Start Cook, the manual target range. Connect switch, the passive-scanning Repair issue, the diagnostics download. Control through the entities: the idle cook plan, changes during a cook, Start and Stop, refusals with an error message, Woodfire refused during a cook and unavailable for a cook started on the grill, a failing Bluetooth command. The `start_cook` action: plain, with `device_id`, invalid values, refused while cooking. |
 | `tests/test_blueprint_automations.py` | The notification blueprint as real automations on a simulated grill: grill online (with a link to the grill's device page) after being offline but not after a restart, add food sent and cleared when the lid opens, turn food when the grill shows "flip" and cleared when the lid opens or the cook ends, food ready on "done" or per probe (one notification for a probe cook, not two) and cleared when the lid opens, every notification opens the device page, nothing for deselected notifications, no notification when you stop the cook yourself, no repeated notifications when the grill comes back in range, the grill temperature not mistaken for a probe, and the automation is related to the grill's device. |
 | `tests/test_blueprints.py` | The notification blueprint is the only one present, is a valid Home Assistant blueprint with every input it uses declared, and has all notifications on by default. |
 | `tests/test_diagnostics.py` | Diagnostics never contain the grill's Bluetooth address. |
@@ -119,7 +119,7 @@ General preconditions, unless a test says otherwise:
 - The integration is installed and set up for one grill.
 - The grill is switched on and within range of the Bluetooth adapter.
 - The Ninja app is closed.
-- **Idle** means the grill is switched on with no cook running (State = `Idle`). **Cooking** means a cook is running: State is `Igniting`, `Preheating`, `Add food`, `Cooking` or `Turn food`. The controls treat all five the same. `Done` counts as idle.
+- **Idle** means the grill is switched on with no cook running (State = `Idle`). **Cooking** means a cook is running: State is `Igniting`, `Preheating`, `Add food`, `Cooking`, `Turn food` or `Resting`. The controls treat all five the same. `Done` counts as idle.
 
 Each command from Home Assistant takes a few seconds (connect, send, disconnect). Allow up to about 20 seconds before judging a result, and up to about 30 seconds for sensors to follow.
 
@@ -477,6 +477,12 @@ Preconditions for all CTRL tests: a cook is running (started from Home Assistant
   4. Set Probe 1 Preset to `Off`.
 - Expected: 1. The grill starts with probe 1 on Beef Medium 5, and Probe 1 Target shows 53 °C. 2. The display shows a manual target of 60 °C (no doneness label) and Probe 1 Preset shows `Manual`. 3. The probe target stays 60 °C. 4. The probe target is cleared on the grill. Without a probe plugged in, Probe 1 Preset and Probe 1 Target are *unavailable*.
 
+**CTRL-9 — Skip Preheat**
+
+- Preconditions: Grill cold enough to need a preheat.
+- Steps: Start a cook (for example Roast 160 °C). While the grill shows "PRE", press Skip Preheat (button or card).
+- Expected: Skip Preheat is only available while preheating. The grill goes straight to "add food" and State shows *Add food*. Without pressing it, the grill keeps preheating.
+
 ### 3.7 Stop Cook (STOP)
 
 **STOP-1 — Stop a cook started from Home Assistant**
@@ -805,7 +811,7 @@ Report header: integration version ____ · Home Assistant version ____ · instal
 | DISC-8 | Repair fixed by active scanning | | |
 | DISC-9 | Repair cleared by Connect off | | |
 | MON-1 | State Idle | | |
-| MON-2 | State Preheating / Add food / Cooking / Turn food / Done | | |
+| MON-2 | State Preheating / Add food / Cooking / Turn food / Resting / Done | | |
 | MON-2a | State Igniting | | |
 | MON-2b | Lid | | |
 | MON-3 | State Off | | |
@@ -837,6 +843,7 @@ Report header: integration version ____ · Home Assistant version ____ · instal
 | CTRL-6 | Rapid successive changes | | |
 | CTRL-7 | Error display | | |
 | CTRL-8 | Probe target from Home Assistant | | |
+| CTRL-9 | Skip Preheat | | |
 | STOP-1 | Stop HA-started cook | | |
 | STOP-2 | Stop grill-started cook | | |
 | STOP-3 | Stop during preheat | | |
