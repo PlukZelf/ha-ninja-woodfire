@@ -754,6 +754,11 @@ Preconditions for all NOTIF tests: the blueprint from the README is imported, an
 - Steps: While the grill shows "done" (or "add food"), move it or the adapter out of range for a few minutes, then bring it back.
 - Expected: Only the "Grill is online" notification arrives; the "food ready" (or "add food") notification is not sent again.
 
+**NOTIF-9 — Open on tap**
+
+- Steps: Make a dashboard with only the grill card (README, "A dashboard with only the card"). Enter its path, for example `/dashboard-grill/0`, under *Open on tap* in the automation. Trigger a notification (for example switch the grill off for a minute and on again) and tap it. Then empty *Open on tap* and repeat.
+- Expected: With a path, the dashboard with the card opens. With *Open on tap* empty, the grill's device page opens.
+
 ### 3.14 Dashboard card (CARD)
 
 Preconditions for all CARD tests: a dashboard with the card (`type: custom:ninja-woodfire-card`), the grill on and in range unless a step says otherwise. Check on a computer and on a phone.
@@ -882,6 +887,7 @@ Report header: integration version ____ · Home Assistant version ____ · instal
 | NOTIF-6 | Food ready (probe) | | |
 | NOTIF-7 | Stopped cook | | |
 | NOTIF-8 | Back in range, no repeat | | |
+| NOTIF-9 | Open on tap | | |
 | CARD-1 | Add the card | | |
 | CARD-2 | Light and dark | | |
 | CARD-3 | Idle settings | | |

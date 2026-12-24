@@ -24,9 +24,9 @@ blueprint:
 
 
     A grill that drops out of range and comes back does not repeat a
-    notification for the phase it is still in. Every notification opens the
-    grill's device page when you tap it, and the automation is listed under
-    "Related" on that page. Titles and messages can
+    notification for the phase it is still in. Tapping a notification opens
+    the grill's device page, or a dashboard of your own (see "Open on tap");
+    the automation is listed under "Related" on the device page. Titles and messages can
     be changed in the sections below, for example into your own language.
   domain: automation
   source_url: https://github.com/PlukZelf/ha-ninja-woodfire/blob/main/blueprints/automation/ninja_woodfire/grill_notifications.yaml
@@ -65,6 +65,16 @@ blueprint:
               value: turn_food
             - label: 🍽️ Food ready
               value: food_ready
+    open_page:
+      name: Open on tap
+      description: >-
+        The page that opens when you tap a notification. Leave empty for the
+        grill's device page. To open the grill's dashboard card instead, make
+        a dashboard with only that card (see the README) and enter its path
+        here, for example /dashboard-grill/0.
+      default: ""
+      selector:
+        text:
     connected_section:
       name: Grill online
       icon: mdi:bluetooth-connect
@@ -198,8 +208,11 @@ triggers:
 variables:
   notifications: !input notifications
   food_ready_message: !input food_ready_message
-  # Tapping a notification opens the grill's device page in Home Assistant.
-  grill_url: "/config/devices/device/{{ grill }}"
+  # Tapping a notification opens the page chosen under "Open on tap", or the
+  # grill's device page when that is empty.
+  open_page: !input open_page
+  grill_url: >-
+    {{ open_page | trim if open_page | trim else '/config/devices/device/' ~ grill }}
   # True for a short while after the grill came back in range. A grill that
   # drops out and comes back would otherwise repeat "add food", "flip" and
   # "food ready" for a state it was already in.

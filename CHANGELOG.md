@@ -10,6 +10,9 @@ The format is based on Keep a Changelog, and this project follows semantic versi
 
 - **Skip Preheat** button (also on the dashboard card): ends the preheat so the
   grill goes straight to "add food". Only while preheating; live confirmed.
+- Notifications blueprint: **Open on tap** opens a page of your choice, for
+  example a dashboard with only the grill card, instead of the device page.
+- README: how to make a dashboard with only the grill card.
 - State **Resting**: after a probe cook the meat rests for 5 minutes ("rest"
   on the display).
 

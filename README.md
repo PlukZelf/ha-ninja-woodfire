@@ -193,6 +193,17 @@ type: custom:ninja-woodfire-card
 | `device_id` | the first grill | The grill to show, if you have more than one. |
 | `title` | the grill's name | Title above the card. |
 
+### A dashboard with only the card
+
+To open the card on its own, for example from a notification (see "Open on tap" under [Notifications](#notifications)), give it a dashboard of its own:
+
+1. Go to **Settings → Dashboards → Add dashboard → New dashboard from scratch**.
+2. Give it a name, for example `Grill`. Turn off **Show in sidebar** if you do not want it in the sidebar; it still works from a notification.
+3. Open the dashboard and select **Edit dashboard**. Open the view's settings (the pencil next to the view) and set **View type** to **Panel (single card)**. The card is then shown on its own, centred (it does not grow wider than about a phone screen).
+4. Select **Add card**, search for **Ninja Woodfire** and add it. Save.
+
+The dashboard's path is in the browser's address bar, for example `/dashboard-grill/0` (`0` is the first view; if you give the view a URL of its own, use that instead).
+
 If the card does not show up right after installing or updating, reload the browser page (on the Companion app: **Settings → Companion app → Debugging → Reset frontend cache**).
 
 ## Notifications
@@ -210,7 +221,7 @@ After importing, create an automation from the blueprint and pick your grill and
 | 🔄 Turn food | the grill shows "flip" (halfway through the cook); removed when you open the lid or the cook ends |
 | 🍽️ Food ready | a probe reaches its target (a manual target or a food/doneness preset), or the grill shows "done" at the end of the cook; works for timed and probe cooks without changing anything (a probe cook gives one notification, not two); the notification disappears when you open the lid |
 
-Tapping any of the notifications opens the grill's device page. The automation is listed under **Related** on that page. Each notification has its own collapsed section with its title and message (for example to translate them into your own language).
+Tapping any of the notifications opens the grill's device page. Under **Open on tap** you can enter another page instead, for example a dashboard with only the grill card (see [A dashboard with only the card](#a-dashboard-with-only-the-card)); leave it empty for the device page. The automation is listed under **Related** on the device page. Each notification has its own collapsed section with its title and message (for example to translate them into your own language).
 
 Stopping a cook yourself does not send a "food ready" notification. When the grill drops out of range and comes back, a notification it already sent for the current phase ("add food", "flip" or "done") is not repeated.
 

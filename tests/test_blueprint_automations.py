@@ -20,6 +20,7 @@ ALL = ["connected", "add_food", "turn_food", "food_ready"]
 INPUTS = {
     "notify_device": "x",
     "notifications": ALL,
+    "open_page": "",
     "connected_title": "online", "connected_message": "m_online",
     "add_food_title": "hot", "add_food_message": "m_add",
     "turn_food_title": "flip", "turn_food_message": "m_turn",
@@ -304,3 +305,11 @@ async def test_reconnect_does_not_repeat_notifications(hass, setup, freezer):
         await step(hass, binary_sensor__g_connected="on", sensor__g_state=st)
     assert "ninja_woodfire_add_food" not in sent.tags()
     assert "ninja_woodfire_turn_food" not in sent.tags()
+
+
+async def test_open_page_replaces_the_device_page(hass):
+    """With "Open on tap" filled in, every notification opens that page."""
+    sent = await _setup(hass, [("dash", {"open_page": " /dashboard-grill/0 "})])
+    await step(hass, sensor__g_state="Add food", sensor__g_left="600")
+    note = sent[-1]
+    assert note["url"] == "/dashboard-grill/0" and note["click"] == "/dashboard-grill/0"

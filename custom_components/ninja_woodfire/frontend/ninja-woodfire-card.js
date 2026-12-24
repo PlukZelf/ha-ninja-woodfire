@@ -34,7 +34,7 @@ const STATUS_STYLE = {
 const RING = 2 * Math.PI * 52;
 
 const CSS = `
-:host { display: block; }
+:host { display: block; max-width: 520px; margin: 0 auto; }
 ha-card { overflow: hidden; background: var(--nw-bg); color: var(--nw-fg); border: 0;
   box-shadow: var(--nw-shadow); font-family: var(--ha-font-family-body, Inter, system-ui, sans-serif); }
 .light { --nw-bg: #FFF8EE; --nw-fg: #141B26; --nw-muted: #5A6472; --nw-panel: #F4EADB;
