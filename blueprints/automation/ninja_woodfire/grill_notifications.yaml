@@ -12,8 +12,8 @@ blueprint:
     - **Preheat ready / add food** – the grill is at temperature and shows
     "add food". Removed again when you open the lid.
 
-    - **Turn food** – a set part of the cook time has passed (by default
-    halfway).
+    - **Turn food** – the grill shows "flip" (halfway through the cook).
+    Removed again when you open the lid or the cook ends.
 
     - **Food ready** – a probe reaches its target temperature, or the grill
     shows "done" at the end of the cook (timer). Works for timed and probe
@@ -98,16 +98,6 @@ blueprint:
       icon: mdi:autorenew
       collapsed: true
       input:
-        turn_at_percent:
-          name: Turn after
-          description: Part of the cook time after which to turn the food.
-          default: 50
-          selector:
-            number:
-              min: 5
-              max: 95
-              step: 5
-              unit_of_measurement: "%"
         turn_food_title:
           name: Title
           default: 🔄 Flip time!
@@ -141,7 +131,6 @@ max: 10
 
 trigger_variables:
   grill: !input grill
-  turn_at_percent: !input turn_at_percent
 
 triggers:
   # The grill comes online / goes offline (the Connected binary sensor).
@@ -165,13 +154,12 @@ triggers:
     value_template: >-
       {% set ents = expand(device_entities(grill)) %}{% set state = ents | selectattr('domain', 'eq', 'sensor') | selectattr('attributes.device_class', 'eq', 'enum') | map(attribute='state') | first | default('') %}
       {{ state != 'Add food' }}
-  # A set part of the cook time has passed.
+  # The grill shows "flip" (about 10 seconds, halfway through the cook).
   - trigger: template
     id: turn_food
     value_template: >-
-      {% set ents = expand(device_entities(grill)) %}{% set state = ents | selectattr('domain', 'eq', 'sensor') | selectattr('attributes.device_class', 'eq', 'enum') | map(attribute='state') | first | default('') %}{% set left = ents | selectattr('domain', 'eq', 'sensor') | selectattr('attributes.device_class', 'eq', 'duration') | map(attribute='state') | first | default('') | float(-1) %}{% set total = ents | selectattr('domain', 'eq', 'number') | selectattr('attributes.unit_of_measurement', 'eq', 'min') | map(attribute='state') | first | default('') | float(0) * 60 %}
-      {{ state == 'Cooking' and total > 0 and left >= 0
-         and left <= total * (100 - turn_at_percent) / 100 }}
+      {% set ents = expand(device_entities(grill)) %}{% set state = ents | selectattr('domain', 'eq', 'sensor') | selectattr('attributes.device_class', 'eq', 'enum') | map(attribute='state') | first | default('') %}
+      {{ state == 'Turn food' }}
   # The grill shows "done" (only at the end of a cook, not after a stop).
   - trigger: template
     id: timer
@@ -182,14 +170,14 @@ triggers:
   - trigger: template
     id: probe 1
     value_template: >-
-      {% set ents = expand(device_entities(grill)) | selectattr('domain', 'eq', 'sensor') | list %}
+      {% set ents = expand(device_entities(grill)) | selectattr('domain', 'in', ['sensor', 'number']) | list %}
       {% set temp = ents | selectattr('attributes.friendly_name', 'search', 'Probe 1 Temperature$') | map(attribute='state') | first | default('') | float(-1000) %}
       {% set target = ents | selectattr('attributes.friendly_name', 'search', 'Probe 1 Target$') | map(attribute='state') | first | default('') | float(1000) %}
       {{ temp >= target }}
   - trigger: template
     id: probe 2
     value_template: >-
-      {% set ents = expand(device_entities(grill)) | selectattr('domain', 'eq', 'sensor') | list %}
+      {% set ents = expand(device_entities(grill)) | selectattr('domain', 'in', ['sensor', 'number']) | list %}
       {% set temp = ents | selectattr('attributes.friendly_name', 'search', 'Probe 2 Temperature$') | map(attribute='state') | first | default('') | float(-1000) %}
       {% set target = ents | selectattr('attributes.friendly_name', 'search', 'Probe 2 Target$') | map(attribute='state') | first | default('') | float(1000) %}
       {{ temp >= target }}
@@ -198,6 +186,12 @@ triggers:
     id: lid_opened
     value_template: >-
       {{ expand(device_entities(grill)) | selectattr('domain', 'eq', 'binary_sensor') | selectattr('attributes.device_class', 'eq', 'opening') | selectattr('state', 'eq', 'on') | list | count > 0 }}
+  # The cook has ended (done, stopped, or the grill switched off).
+  - trigger: template
+    id: cook_ended
+    value_template: >-
+      {% set ents = expand(device_entities(grill)) %}{% set state = ents | selectattr('domain', 'eq', 'sensor') | selectattr('attributes.device_class', 'eq', 'enum') | map(attribute='state') | first | default('') %}
+      {{ state in ['Idle', 'Done', 'Off'] }}
 
 variables:
   notifications: !input notifications
@@ -324,7 +318,7 @@ actions:
           - condition: template
             value_template: >-
               {% if trigger.id != 'timer' %}true{% else %}
-              {% set ents = expand(device_entities(grill)) | selectattr('domain', 'eq', 'sensor') | list %}
+              {% set ents = expand(device_entities(grill)) | selectattr('domain', 'in', ['sensor', 'number']) | list %}
               {% set ns = namespace(reached=false) %}
               {% for n in ['1', '2'] %}
                 {% set temp = ents | selectattr('attributes.friendly_name', 'search', 'Probe ' ~ n ~ ' Temperature$') | map(attribute='state') | first | default('') | float(-1000) %}
@@ -387,3 +381,20 @@ actions:
           - action: homeassistant.update_entity
             target:
               device_id: !input grill
+  # Remove the turn-food notification when the lid opens (the food is being
+  # turned) or the cook ends. Separate from the choose above, which runs only
+  # one branch.
+  - if:
+      - condition: trigger
+        id:
+          - lid_opened
+          - cook_ended
+      - condition: template
+        value_template: "{{ 'turn_food' in notifications }}"
+    then:
+      - domain: mobile_app
+        type: notify
+        device_id: !input notify_device
+        message: clear_notification
+        data:
+          tag: ninja_woodfire_turn_food

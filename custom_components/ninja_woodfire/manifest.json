@@ -1,7 +1,7 @@
 {
   "domain": "ninja_woodfire",
   "name": "Ninja Woodfire",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "config_flow": true,
   "dependencies": ["bluetooth"],
   "requirements": ["pycryptodome>=3.20.0"],

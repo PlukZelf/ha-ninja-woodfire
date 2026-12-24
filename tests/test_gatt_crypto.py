@@ -120,3 +120,22 @@ def test_nonce_and_padding_are_random_each_call() -> None:
     assert a != b
     ra, rb = _decrypt_write(FAKE_MAC, a), _decrypt_write(FAKE_MAC, b)
     assert ra[4:40] == rb[4:40]  # magic..payload identical; nonce(0:4)+pad(40:) differ
+
+
+def test_probe_targets_in_cook_command() -> None:
+    """Probe bytes as live confirmed: manual 60 °C on probe 1, Beef Medium 5 on probe 2."""
+    from custom_components.ninja_woodfire.gatt_crypto import ProbeCommand
+
+    ct = gc.build_cook_command(
+        FAKE_MAC, b"\x01\x02\x03\x04", mode=5, temp_c=150, seconds=1500,
+        probes=(ProbeCommand(target_c=60), ProbeCommand(target_c=53, preset=True, food=1, doneness=4)),
+    )
+    payload = _decrypt_write(FAKE_MAC, ct)[17 : 17 + 23]
+    assert payload[10:16].hex() == "3c0000000001"
+    assert payload[16:22].hex() == "350001010401"
+    assert payload[22] == 0
+
+
+def test_no_probe_target_is_all_zero() -> None:
+    ct = gc.build_cook_command(FAKE_MAC, b"\x01\x02\x03\x04", mode=5, temp_c=150, seconds=1500)
+    assert _decrypt_write(FAKE_MAC, ct)[17 + 10 : 17 + 23] == bytes(13)

@@ -11,7 +11,7 @@ A local Home Assistant integration for the Ninja Woodfire outdoor grill. Monitor
 
 ## Features
 
-- **Monitoring** of the cook phase (igniting, preheating, add food, cooking, done), preheat progress, lid, woodfire, grill temperature, time remaining and both probes.
+- **Monitoring** of the cook phase (igniting, preheating, add food, cooking, turn food, done), preheat progress, lid, woodfire, grill temperature, time remaining and both probes.
 - **Control**: choose the cook mode, grill level or target temperature, cook time and woodfire within the limits of each mode; start and stop a cook; change a running cook.
 - **`ninja_woodfire.start_cook` action** to start a cook from automations and scripts.
 - **Fully local.** Monitoring comes from the grill's Bluetooth broadcasts. Commands go over a short Bluetooth connection that Home Assistant opens for each command and closes straight after.
@@ -83,14 +83,12 @@ All entities belong to one device per grill. Entity IDs are based on the device 
 
 | Entity | Type | Description |
 |--------|------|-------------|
-| State | Sensor | `Off`, `Idle`, `Igniting`, `Preheating`, `Add food`, `Cooking` or `Done`. `Igniting` means the woodfire is being lit (Smoke, or another mode with woodfire on). `Add food` means the grill is at temperature and waits for you to open the lid; the cook timer starts when you do. `Done` means the cook has finished ("done" / "get food" on the display) until you open the lid. `Off` means the grill is switched off or out of range. |
+| State | Sensor | `Off`, `Idle`, `Igniting`, `Preheating`, `Add food`, `Cooking`, `Turn food` or `Done`. `Igniting` means the woodfire is being lit (Smoke, or another mode with woodfire on). `Add food` means the grill is at temperature and waits for you to open the lid; the cook timer starts when you do. `Turn food` is shown for about 10 seconds when the grill shows "flip" halfway through the cook. `Done` means the cook has finished ("done" / "get food" on the display) until you open the lid. `Off` means the grill is switched off or out of range. |
 | Preheat Progress | Sensor | Progress of igniting and preheating in %, following the 8 dots on the display. The grill may skip the last dots when it is already hot. Empty in other phases. |
 | Grill Temperature | Sensor | Temperature measured by the grill, shown in your Home Assistant unit. See Limitations. |
 | Time Remaining | Sensor | Cook time left, shown as H:MM:SS. Only while cooking. |
 | Probe 1 Temperature | Sensor | Probe 1 temperature (°C). Only while probe 1 is plugged in. |
-| Probe 1 Target | Sensor | Probe 1 target temperature (°C): the manual target, or the temperature of the chosen preset. Attribute `preset` names the preset, e.g. `Beef Medium 5`. |
 | Probe 2 Temperature | Sensor | Probe 2 temperature (°C). Only while probe 2 is plugged in. |
-| Probe 2 Target | Sensor | Probe 2 target temperature (°C), as Probe 1 Target. |
 | Lid | Binary sensor | On while the lid is open. |
 | Connected | Binary sensor | On while the grill is switched on and in range. |
 | Probe 1 Connected | Binary sensor | Probe 1 is plugged in. |
@@ -102,11 +100,13 @@ All entities belong to one device per grill. Entity IDs are based on the device 
 |--------|------|-------------|
 | Cook Mode | Select | Grill, Smoke, Bake, Roast, Dehydrate, Reheat. |
 | Grill Level | Select | LO, MED or HI. Only in the Grill mode. |
-| Target Temperature | Number | Within the range of the cook mode (see the table below). Not in the Grill mode, which uses Grill Level. |
+| Cook Temperature | Number | The grill's target temperature, within the range of the cook mode (see the table below). Not in the Grill mode, which uses Grill Level. |
 | Cook Time | Number | Minutes, within the range of the cook mode. |
 | Woodfire | Switch | Woodfire (wood smoke flavour). Shows the setting of the running cook; can only be changed before a cook starts. Always on for Smoke. |
-| Start Cook | Button | Start a cook with the Cook Mode, Target Temperature, Cook Time and Woodfire settings. |
+| Start Cook | Button | Start a cook with the Cook Mode, Cook Temperature, Cook Time, Woodfire and probe settings. |
 | Stop Cook | Button | End the running cook. |
+| Probe 1 Preset / Probe 2 Preset | Select | `Off`, `Manual`, or a food and doneness preset such as `Beef Medium 5` (Beef, Chicken, Pork, Fish, Lamb). Only while that probe is plugged in. |
+| Probe 1 Target / Probe 2 Target | Number | The probe's target temperature, 40–99 °C. Shows the manual target or the temperature of the chosen preset; setting a value makes it a manual target. Only while that probe is plugged in. |
 | Connect | Switch (configuration) | Turns Bluetooth tracking of this grill on or off. When off, Home Assistant ignores the grill: Connected stays off, State shows `Off` and the control entities are unavailable. |
 
 Control entities are unavailable while the grill is off or out of range. The "while cooking" behaviour below also applies while the grill is igniting, preheating or waiting for food.
@@ -128,7 +128,7 @@ Woodfire can be added to every mode; Smoke always uses it. With woodfire on, the
 
 The control entities behave differently depending on whether the grill is cooking.
 
-**While the grill is cooking**, changing Cook Mode, Grill Level, Target Temperature or Cook Time is sent to the grill immediately. Woodfire can only be chosen before a cook starts, just like on the grill itself. Only the setting you changed is updated; the others stay as they are, and the timer keeps counting down from the time that is left. Changing Cook Time sets a new countdown. When you change the cook mode, the temperature and time move into the range of the new mode. The control entities show the values of the running cook.
+**While the grill is cooking**, changing Cook Mode, Grill Level, Cook Temperature, Cook Time or a probe target is sent to the grill immediately. (On the grill's own panel a probe target can only be chosen at the start; from Home Assistant it can also be changed during a cook.) Woodfire can only be chosen before a cook starts, just like on the grill itself. Only the setting you changed is updated; the others stay as they are, and the timer keeps counting down from the time that is left. Changing Cook Time sets a new countdown. When you change the cook mode, the temperature and time move into the range of the new mode. The control entities show the values of the running cook.
 
 **While the grill is idle**, the same entities only prepare the next cook. Nothing is sent to the grill. Press **Start Cook** to start the grill with those settings. This is deliberate: adjusting a slider can never light the grill by accident.
 
@@ -179,10 +179,10 @@ After importing, create an automation from the blueprint and pick your grill and
 |---|---|
 | 🔥 Grill online | the grill comes online after being offline for at least a minute; tap it (or "Open grill") to go straight to the grill in Home Assistant. Not sent when Home Assistant restarts. Removed when the grill goes offline |
 | 🔥 Preheat ready / add food | the grill is at temperature and shows "add food"; the notification disappears when you open the lid |
-| 🔄 Turn food | a set part of the cook time has passed (default halfway) |
+| 🔄 Turn food | the grill shows "flip" (halfway through the cook); removed when you open the lid or the cook ends |
 | 🍽️ Food ready | a probe reaches its target (a manual target or a food/doneness preset), or the grill shows "done" at the end of the cook; works for timed and probe cooks without changing anything (a probe cook gives one notification, not two); the notification disappears when you open the lid |
 
-Tapping any of the notifications opens the grill's device page. The automation is listed under **Related** on that page. Each notification has its own collapsed section with its title and message (for example to translate them into your own language) and, for Turn food, when to turn.
+Tapping any of the notifications opens the grill's device page. The automation is listed under **Related** on that page. Each notification has its own collapsed section with its title and message (for example to translate them into your own language).
 
 Stopping a cook yourself does not send a "food ready" notification.
 
@@ -192,11 +192,10 @@ Stopping a cook yourself does not send a "food ready" notification.
 
 - The Grill Temperature sensor follows the cooking temperature in the Grill mode, but in some other modes (for example Roast) it stays well below the target even when the grill reports it is at temperature. What exactly it measures is still being investigated.
 - For a food and doneness preset the target temperature comes from the grill's preset table (Beef, Chicken, Pork, Fish, Lamb; European temperatures). A preset that is not in that table leaves Probe Target empty.
-- Probe targets and food/doneness presets can only be chosen on the grill when you start a cook, not from Home Assistant.
 - The grill cannot be switched on from Home Assistant. A switched-off grill sends no broadcasts and accepts no connections.
-- Error codes and the "turn food" message have not been found in the grill's broadcast yet. The Turn food notification therefore uses a part of the cook time.
+- Error codes have not been found in the grill's broadcast yet.
 - Air Crisp and Broil exist in the Ninja app but not on the Woodfire Pro Connect XL, so they are not offered.
-- Target Temperature is set in °C. The temperature sensors are shown in the unit set in Home Assistant.
+- Cook Temperature and the probe targets are set in °C. The temperature sensors are shown in the unit set in Home Assistant.
 
 ## Development
 

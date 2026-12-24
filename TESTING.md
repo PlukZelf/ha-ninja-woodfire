@@ -10,7 +10,7 @@ The plan covers everything the integration currently does:
 
 - installation, upgrade and setup (Bluetooth discovery and manual address);
 - monitoring from the grill's Bluetooth broadcasts (sensors and binary sensors);
-- control over a short Bluetooth connection (Cook Mode, Grill Level, Target Temperature, Cook Time, Woodfire, Start Cook, Stop Cook);
+- control over a short Bluetooth connection (Cook Mode, Grill Level, Cook Temperature, Cook Time, Woodfire, Start Cook, Stop Cook);
 - the `ninja_woodfire.start_cook` action;
 - the Connect switch, the passive-scanning Repair issue and diagnostics;
 - the notifications blueprint;
@@ -31,21 +31,23 @@ In this document the grill's Bluetooth address is written as `AA:BB:CC:DD:EE:FF`
 
 | Entity | Entity ID (device "Ninja Woodfire") | Type |
 |---|---|---|
-| State | `sensor.ninja_woodfire_state` | Sensor (enum: Off, Idle, Igniting, Preheating, Add food, Cooking, Done) |
+| State | `sensor.ninja_woodfire_state` | Sensor (enum: Off, Idle, Igniting, Preheating, Add food, Cooking, Turn food, Done) |
 | Preheat Progress | `sensor.ninja_woodfire_preheat_progress` | Sensor, % |
 | Lid | `binary_sensor.ninja_woodfire_lid` | Binary sensor (opening) |
 | Grill Temperature | `sensor.ninja_woodfire_grill_temperature` | Sensor, temperature (reported in °F, shown in your unit) |
 | Time Remaining | `sensor.ninja_woodfire_time_remaining` | Sensor, duration |
 | Probe 1 Temperature | `sensor.ninja_woodfire_probe_1_temperature` | Sensor, °C |
-| Probe 1 Target | `sensor.ninja_woodfire_probe_1_target` | Sensor, °C, attribute `preset` |
+| Probe 1 Target | `number.ninja_woodfire_probe_1_target` | Number, 40–99 °C, only while probe 1 is plugged in |
+| Probe 1 Preset | `select.ninja_woodfire_probe_1_preset` | Select: Off, Manual, food/doneness presets |
 | Probe 2 Temperature | `sensor.ninja_woodfire_probe_2_temperature` | Sensor, °C |
-| Probe 2 Target | `sensor.ninja_woodfire_probe_2_target` | Sensor, °C, attribute `preset` |
+| Probe 2 Target | `number.ninja_woodfire_probe_2_target` | Number, as probe 1 |
+| Probe 2 Preset | `select.ninja_woodfire_probe_2_preset` | Select, as probe 1 |
 | Connected | `binary_sensor.ninja_woodfire_connected` | Binary sensor (connectivity) |
 | Probe 1 Connected | `binary_sensor.ninja_woodfire_probe_1_connected` | Binary sensor (plug) |
 | Probe 2 Connected | `binary_sensor.ninja_woodfire_probe_2_connected` | Binary sensor (plug) |
 | Cook Mode | `select.ninja_woodfire_cook_mode` | Select (Grill, Smoke, Bake, Roast, Dehydrate, Reheat) |
 | Grill Level | `select.ninja_woodfire_grill_level` | Select (LO, MED, HI), Grill mode only |
-| Target Temperature | `number.ninja_woodfire_target_temperature` | Number, range per mode (not in Grill mode) |
+| Cook Temperature | `number.ninja_woodfire_cook_temperature` | Number, range per mode (not in Grill mode) |
 | Cook Time | `number.ninja_woodfire_cook_time` | Number, minutes, range per mode |
 | Woodfire | `switch.ninja_woodfire_woodfire` | Switch |
 | Start Cook | `button.ninja_woodfire_start_cook` | Button |
@@ -160,12 +162,12 @@ Each command from Home Assistant takes a few seconds (connect, send, disconnect)
 
 **INST-5 — Upgrade from an older version removes obsolete entities**
 
-- Preconditions: An older version is installed and set up that still had entities such as Cook Mode (sensor), Oven Target Temperature, Time Set, Cook Progress, Error Code, Wood Fire, Cooking, Preheating (binary sensor), or the "Local control (experimental)" switch.
+- Preconditions: An older version is installed and set up that still had entities such as Cook Mode (sensor), Oven Cook Temperature, Time Set, Cook Progress, Error Code, Wood Fire, Cooking, Preheating (binary sensor), or the "Local control (experimental)" switch.
 - Steps:
   1. Note the entities of the device.
   2. Install the new version (any method) and restart Home Assistant.
   3. Open the device page and **Settings → Devices & Services → Entities**, filtered on the integration.
-- Expected: The obsolete entities are gone automatically: no "unavailable" or "not provided" leftovers, and no manual clean-up needed. The entity list matches the table in [Entities under test](#entities-under-test). Target Temperature keeps its earlier entity ID and history.
+- Expected: The obsolete entities are gone automatically: no "unavailable" or "not provided" leftovers, and no manual clean-up needed. The entity list matches the table in [Entities under test](#entities-under-test). Cook Temperature keeps its earlier entity ID and history.
 
 **INST-6 — Requirements check**
 
@@ -298,8 +300,13 @@ Each command from Home Assistant takes a few seconds (connect, send, disconnect)
 
 - Preconditions: Probe 1 plugged in.
 - Steps: Start a probe cook with a manual probe target (for example 47 °C). Then start one with a food/doneness preset (for example rare beef).
-- Expected: With a manual target, Probe 1 Target shows it in °C. With a preset, Probe 1 Target shows the preset's temperature (rare beef: 42 °C) and its attribute `preset` the name (`Beef Rare 1`). Without a target it is *unknown*. Probe targets cannot be set from Home Assistant.
+- Expected: With a manual target, Probe 1 Target shows it in °C. With a preset, Probe 1 Target shows the preset's temperature (rare beef: 42 °C) and Probe 1 Preset the name (`Beef Rare 1`). Without a target it is *unknown* and Probe 1 Preset shows `Off`.
 
+
+**CTRL-8 — Probe target from Home Assistant**
+- Preconditions: Probe in port 1.
+- Steps: 1. Grill idle: set Probe 1 Preset to `Beef Medium 5`, press Start Cook. 2. During the cook set Probe 1 Target to 60. 3. Change Cook Temperature.
+- Expected: 1. The grill starts with probe 1 on Beef Medium 5, target 53 °C. 2. The display shows a manual target of 60 °C (no doneness label). 3. The probe target stays 60 °C. Without a probe plugged in, Probe 1 Preset and Probe 1 Target are *unavailable*.
 **MON-8 — Probe 2**
 
 - Preconditions: A probe available.
@@ -316,7 +323,7 @@ Each command from Home Assistant takes a few seconds (connect, send, disconnect)
 
 - Preconditions: none.
 - Steps: Check the device page.
-- Expected: There are no entities for error codes or the "turn food" message. This is a limitation of what has been found in the broadcast so far, not a failure.
+- Expected: There are no entities for error codes. This is a limitation of what has been found in the broadcast so far, not a failure.
 
 **MON-11 — Values after the grill goes away**
 
@@ -330,7 +337,7 @@ Each command from Home Assistant takes a few seconds (connect, send, disconnect)
 
 - Preconditions: Grill on and in range; Connect is on.
 - Steps: Turn Connect off.
-- Expected: Within a few seconds Connected is off and State shows `Off`. Cook Mode, Grill Level, Target Temperature, Cook Time, Woodfire, Start Cook and Stop Cook become *unavailable*. The grill itself is not affected (a running cook continues). The other sensors keep their last value.
+- Expected: Within a few seconds Connected is off and State shows `Off`. Cook Mode, Grill Level, Cook Temperature, Cook Time, Woodfire, Start Cook and Stop Cook become *unavailable*. The grill itself is not affected (a running cook continues). The other sensors keep their last value.
 
 **CONN-2 — Turn tracking on**
 
@@ -356,19 +363,19 @@ Each command from Home Assistant takes a few seconds (connect, send, disconnect)
 
 - Preconditions: Home Assistant freshly restarted; grill idle.
 - Steps: Look at the control entities.
-- Expected: Cook Mode `Grill`, Grill Level `LO`, Target Temperature *unavailable* (Grill uses Grill Level), Cook Time `30`, Woodfire off.
+- Expected: Cook Mode `Grill`, Grill Level `LO`, Cook Temperature *unavailable* (Grill uses Grill Level), Cook Time `30`, Woodfire off.
 
 **IDLE-2 — Changing settings sends nothing**
 
 - Preconditions: Grill idle; debug logging enabled.
-- Steps: Change Cook Mode to `Bake`, Target Temperature to `150`, Cook Time to `20` and turn Woodfire on. Watch the grill display and the log.
+- Steps: Change Cook Mode to `Bake`, Cook Temperature to `150`, Cook Time to `20` and turn Woodfire on. Watch the grill display and the log.
 - Expected: Every entity immediately shows the new value. The grill does not change, does not light and its display stays idle. The log shows no Bluetooth connection or "Sending cook command" line.
 
 **IDLE-3 — Start Cook sends the plan**
 
 - Preconditions: IDLE-2 done (plan: Bake, 150 °C, 20 min, woodfire on).
 - Steps: Press Start Cook.
-- Expected: Within a few seconds the grill starts: the display shows Bake, target 150 °C and a 20-minute cook time, with woodfire on. Within about 30 seconds State is `Cooking`; Cook Mode, Target Temperature and Cook Time show the values of the running cook; Woodfire stays on. Clean up: Stop Cook.
+- Expected: Within a few seconds the grill starts: the display shows Bake, target 150 °C and a 20-minute cook time, with woodfire on. Within about 30 seconds State is `Cooking`; Cook Mode, Cook Temperature and Cook Time show the values of the running cook; Woodfire stays on. Clean up: Stop Cook.
 
 **IDLE-4 — Each cook mode shows the matching name on the grill**
 
@@ -405,24 +412,24 @@ Each command from Home Assistant takes a few seconds (connect, send, disconnect)
 
 - Preconditions: Grill idle.
 - Steps:
-  1. Select Roast, set Target Temperature 220 and Cook Time 240.
-  2. Select Dehydrate. Look at Target Temperature and Cook Time, and at the range the more-info dialog allows.
+  1. Select Roast, set Cook Temperature 220 and Cook Time 240.
+  2. Select Dehydrate. Look at Cook Temperature and Cook Time, and at the range the more-info dialog allows.
   3. Select Reheat, then Grill. Look again.
   4. With Smoke selected, try to turn Woodfire off.
 - Expected:
   1. Accepted.
-  2. Target Temperature becomes 90 (Dehydrate maximum) and the dialog allows 40–90 °C in steps of 5; Cook Time stays 240 (Dehydrate allows up to 12 hours).
-  3. Reheat: 130 °C, 60 minutes. Grill: Target Temperature is *unavailable* and Grill Level shows LO.
+  2. Cook Temperature becomes 90 (Dehydrate maximum) and the dialog allows 40–90 °C in steps of 5; Cook Time stays 240 (Dehydrate allows up to 12 hours).
+  3. Reheat: 130 °C, 60 minutes. Grill: Cook Temperature is *unavailable* and Grill Level shows LO.
   4. Refused with "Smoke always uses woodfire."
 
 ### 3.6 Control while cooking (CTRL)
 
 Preconditions for all CTRL tests: a cook is running (started from Home Assistant unless stated), for example Bake, 150 °C, 30 minutes, woodfire off. Note the grill display before each step.
 
-**CTRL-1 — Change Target Temperature**
+**CTRL-1 — Change Cook Temperature**
 
-- Steps: Set Target Temperature to 160.
-- Expected: Within a few seconds the grill's target changes to 160 °C. Cook Mode stays Bake and Cook Time stays 30 minutes. Target Temperature shows 160 once the broadcast follows. The grill's timer keeps counting down from the time that was left; it does not restart from the full cook time.
+- Steps: Set Cook Temperature to 160.
+- Expected: Within a few seconds the grill's target changes to 160 °C. Cook Mode stays Bake and Cook Time stays 30 minutes. Cook Temperature shows 160 once the broadcast follows. The grill's timer keeps counting down from the time that was left; it does not restart from the full cook time.
 
 **CTRL-2 — Change Cook Time**
 
@@ -455,13 +462,13 @@ Preconditions for all CTRL tests: a cook is running (started from Home Assistant
 
 **CTRL-6 — Rapid successive changes**
 
-- Steps: Change Target Temperature, then immediately Cook Time, without waiting.
+- Steps: Change Cook Temperature, then immediately Cook Time, without waiting.
 - Expected: The commands are sent one after another (each takes a few seconds). Both changes end up on the grill; no error.
 
 **CTRL-7 — Error display**
 
 - Preconditions: Grill cooking; the Ninja app open and connected to the grill (see REF-4) or any other condition that makes a command fail.
-- Steps: Change Target Temperature.
+- Steps: Change Cook Temperature.
 - Expected: Home Assistant shows an error message (toast in the UI) instead of failing silently, and the value shown falls back to the grill's actual value.
 
 ### 3.7 Stop Cook (STOP)
@@ -502,12 +509,12 @@ Preconditions for all CTRL tests: a cook is running (started from Home Assistant
 
 - Preconditions: Grill on, controls available.
 - Steps: Switch the grill off (or carry the adapter / move the grill out of range). Wait about 30 seconds.
-- Expected: Cook Mode, Grill Level, Target Temperature, Cook Time, Woodfire, Start Cook and Stop Cook become *unavailable*. Switch the grill on again: they become available within about 30 seconds.
+- Expected: Cook Mode, Grill Level, Cook Temperature, Cook Time, Woodfire, Start Cook and Stop Cook become *unavailable*. Switch the grill on again: they become available within about 30 seconds.
 
 **REF-4 — Ninja app holding the connection**
 
 - Preconditions: Grill cooking or idle; the Ninja app open on a phone near the grill and showing the grill.
-- Steps: Press Start Cook (idle) or change Target Temperature (cooking).
+- Steps: Press Start Cook (idle) or change Cook Temperature (cooking).
 - Expected: The command fails after up to about 20 seconds with an error such as "Timed out talking to the grill over Bluetooth. It may be out of range, or the Ninja app may be connected to it." The grill is not changed. Close the app and repeat: the command now succeeds.
 
 **REF-5 — No adapter that can connect**
@@ -531,7 +538,7 @@ Run these from **Developer tools → Actions** in YAML mode.
     temperature: 150
     duration: 10
   ```
-- Expected: The grill starts Bake, 150 °C, 10 minutes, woodfire off. The control entities (Cook Mode, Target Temperature, Cook Time, Woodfire) show these values. Clean up: Stop Cook.
+- Expected: The grill starts Bake, 150 °C, 10 minutes, woodfire off. The control entities (Cook Mode, Cook Temperature, Cook Time, Woodfire) show these values. Clean up: Stop Cook.
 
 **ACT-2 — All fields, including woodfire**
 
@@ -621,7 +628,7 @@ Run these from **Developer tools → Actions** in YAML mode.
 **LIM-3 — Temperatures in °C**
 
 - Preconditions: Home Assistant unit system set to US customary (in a test instance).
-- Steps: Look at the temperature sensors and Target Temperature.
+- Steps: Look at the temperature sensors and Cook Temperature.
 - Expected: Values are converted by Home Assistant for display; commands still reach the grill with the right temperature. Record any rounding issues.
 
 ### 3.11 Diagnostics (DIAG)
@@ -664,7 +671,7 @@ Run these from **Developer tools → Actions** in YAML mode.
 **ROB-4 — Weak signal**
 
 - Preconditions: Grill at the edge of the adapter's range.
-- Steps: Send five commands (alternating Target Temperature changes during a cook).
+- Steps: Send five commands (alternating Cook Temperature changes during a cook).
 - Expected: Most commands succeed. Failed commands show an error message and leave the grill unchanged; a retry succeeds. Record the number of failures.
 
 **ROB-5 — Reload and remove**
@@ -705,8 +712,8 @@ Preconditions for all NOTIF tests: the blueprint from the README is imported, an
 
 **NOTIF-4 — Turn food**
 
-- Steps: Start a short timed cook (for example Roast, 4 minutes) and let it run.
-- Expected: A turn-food notification arrives when half of the cook time has passed (the default).
+- Steps: Start a short timed cook (for example Grill LO, 4 minutes) and let it run.
+- Expected: A turn-food notification arrives when the grill shows "flip" (halfway through the cook; State shows `Turn food` for about 10 seconds). Opening the lid, or the end of the cook, removes the notification.
 
 **NOTIF-5 — Food ready (timer)**
 
@@ -754,6 +761,7 @@ Report header: integration version ____ · Home Assistant version ____ · instal
 | MON-5 | Time Remaining | | |
 | MON-6 | Probe 1 Temperature / Connected | | |
 | MON-7 | Probe 1 Target | | |
+| CTRL-8 | Probe target from Home Assistant | | |
 | MON-8 | Probe 2 Connected / Target | | |
 | MON-9 | Connected | | |
 | MON-10 | Values never shown | | |

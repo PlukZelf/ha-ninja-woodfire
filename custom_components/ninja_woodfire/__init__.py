@@ -58,6 +58,11 @@ _REMOVED_ENTITY_KEYS = (
     "preheating",
     # the former "Local control (experimental)" switch
     "control_enabled",
+    # renamed in 0.7.0: Target Temperature is now Cook Temperature, and the
+    # probe target sensors are now settable numbers plus preset selects
+    "set_target_temp",
+    "probe1_target",
+    "probe2_target",
 )
 
 if TYPE_CHECKING:

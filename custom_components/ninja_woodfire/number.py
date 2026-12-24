@@ -1,4 +1,4 @@
-"""Number entities: target temperature and cook time.
+"""Number entities: cook temperature, cook time and the probe targets.
 
 While the grill cooks they show and change the running cook. While it is idle
 they show and change the cook plan used by "Start cook".
@@ -12,8 +12,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import NinjaWoodfireConfigEntry
-from .const import GRILL_MODE
+from .const import GRILL_MODE, PROBE_TARGET_MAX, PROBE_TARGET_MIN
 from .entity import NinjaControlEntity
+from .gatt_crypto import ProbeCommand
 
 
 async def async_setup_entry(
@@ -22,18 +23,24 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     coordinator = entry.runtime_data
-    async_add_entities([NinjaTargetTemperature(coordinator), NinjaCookTime(coordinator)])
+    async_add_entities([
+        NinjaCookTemperature(coordinator),
+        NinjaCookTime(coordinator),
+        NinjaProbeTarget(coordinator, 1),
+        NinjaProbeTarget(coordinator, 2),
+    ])
 
 
-class NinjaTargetTemperature(NinjaControlEntity, NumberEntity):
-    _attr_name = "Target Temperature"
+class NinjaCookTemperature(NinjaControlEntity, NumberEntity):
+    """The grill's target temperature (not the probe target)."""
+
+    _attr_name = "Cook Temperature"
     _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
     _attr_mode = NumberMode.BOX
     _attr_icon = "mdi:thermometer"
 
     def __init__(self, coordinator) -> None:
-        # Same unique_id as earlier versions, so the entity keeps its history.
-        super().__init__(coordinator, "set_target_temp")
+        super().__init__(coordinator, "cook_temperature")
 
     @property
     def available(self) -> bool:
@@ -89,3 +96,40 @@ class NinjaCookTime(NinjaControlEntity, NumberEntity):
 
     async def async_set_native_value(self, value: float) -> None:
         await self.control.async_set_duration(int(value))
+
+
+class NinjaProbeTarget(NinjaControlEntity, NumberEntity):
+    """Target temperature of probe 1 or 2.
+
+    Shows the manual target or the temperature of the chosen preset. Setting a
+    value makes it a manual target. Only available while the probe is plugged in.
+    """
+
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_native_min_value = PROBE_TARGET_MIN
+    _attr_native_max_value = PROBE_TARGET_MAX
+    _attr_native_step = 1
+    _attr_mode = NumberMode.BOX
+    _attr_icon = "mdi:thermometer-probe"
+
+    def __init__(self, coordinator, index: int) -> None:
+        super().__init__(coordinator, f"probe{index}_target_temp")
+        self._index = index
+        self._attr_name = f"Probe {index} Target"
+
+    @property
+    def available(self) -> bool:
+        state = self.coordinator.data
+        return (
+            super().available
+            and state is not None
+            and getattr(state, f"probe{self._index}").plugged_in
+        )
+
+    @property
+    def native_value(self) -> float | None:
+        target = self.control.probe(self._index)
+        return target.target_c if target.configured else None
+
+    async def async_set_native_value(self, value: float) -> None:
+        await self.control.async_set_probe(self._index, ProbeCommand(target_c=int(value)))

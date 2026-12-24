@@ -18,7 +18,6 @@ ALL = ["connected", "add_food", "turn_food", "food_ready"]
 INPUTS = {
     "notify_device": "x",
     "notifications": ALL,
-    "turn_at_percent": 50,
     "connected_title": "online", "connected_message": "m_online",
     "add_food_title": "hot", "add_food_message": "m_add",
     "turn_food_title": "flip", "turn_food_message": "m_turn",
@@ -29,9 +28,9 @@ ATTRS = {
     "sensor.g_state": {"device_class": "enum", "friendly_name": "Grill State"},
     "sensor.g_left": {"device_class": "duration", "unit_of_measurement": "s", "friendly_name": "Grill Time Remaining"},
     "number.g_cook_time": {"unit_of_measurement": "min", "friendly_name": "Grill Cook Time"},
-    "number.g_target": {"unit_of_measurement": "°C", "device_class": "temperature", "friendly_name": "Grill Target Temperature"},
+    "number.g_cook_temp": {"unit_of_measurement": "°C", "device_class": "temperature", "friendly_name": "Grill Cook Temperature"},
     "sensor.g_p1": {"device_class": "temperature", "friendly_name": "Grill Probe 1 Temperature"},
-    "sensor.g_p1_target": {"device_class": "temperature", "friendly_name": "Grill Probe 1 Target"},
+    "number.g_p1_target": {"device_class": "temperature", "friendly_name": "Grill Probe 1 Target"},
     "sensor.g_grill_temp": {"device_class": "temperature", "friendly_name": "Grill Grill Temperature"},
     "binary_sensor.g_lid": {"device_class": "opening", "friendly_name": "Grill Lid"},
     "binary_sensor.g_connected": {"device_class": "connectivity", "friendly_name": "Grill Connected"},
@@ -39,7 +38,7 @@ ATTRS = {
 
 INITIAL = {
     "sensor.g_state": "Idle", "sensor.g_left": "unknown", "number.g_cook_time": "10",
-    "number.g_target": "200", "sensor.g_p1": "20", "sensor.g_p1_target": "60",
+    "number.g_cook_temp": "200", "sensor.g_p1": "20", "number.g_p1_target": "60",
     "sensor.g_grill_temp": "300", "binary_sensor.g_lid": "off", "binary_sensor.g_connected": "on",
 }
 
@@ -133,11 +132,11 @@ async def test_full_cook(hass, setup):
     assert sent[-1]["title"] == "hot" and sent[-1]["msg"] == "m_add"
     await step(hass, sensor__g_state="Cooking", sensor__g_left="599")
     assert sent.clears() == ["ninja_woodfire_add_food"]
-    await step(hass, sensor__g_left="301")
-    assert "ninja_woodfire_turn_food" not in sent.tags()
     await step(hass, sensor__g_left="300")
+    assert "ninja_woodfire_turn_food" not in sent.tags()  # only the grill's own "flip"
+    await step(hass, sensor__g_state="Turn food")
     assert sent.tags()[-1] == "ninja_woodfire_turn_food" and sent[-1]["msg"] == "m_turn"
-    await step(hass, sensor__g_left="200")
+    await step(hass, sensor__g_state="Cooking", sensor__g_left="200")
     assert sent.tags().count("ninja_woodfire_turn_food") == 1
     await step(hass, sensor__g_left="0")
     assert "ninja_woodfire_food_ready_timer" not in sent.tags()
@@ -154,7 +153,7 @@ async def test_full_cook(hass, setup):
 async def test_every_notification_opens_the_grill(hass, setup):
     sent = setup
     await step(hass, sensor__g_state="Add food", sensor__g_left="600")
-    await step(hass, sensor__g_state="Cooking", sensor__g_left="300")
+    await step(hass, sensor__g_state="Turn food", sensor__g_left="300")
     await step(hass, sensor__g_state="Done", sensor__g_left="0")
     url = f"/config/devices/device/{sent.device_id}"
     notes = [n for n in sent if n["msg"] != "clear_notification"]
@@ -186,7 +185,9 @@ async def test_manual_stop_is_silent(hass, setup):
     sent = setup
     await step(hass, sensor__g_state="Cooking", sensor__g_left="3000")
     await step(hass, sensor__g_state="Idle", sensor__g_left="unknown")
-    assert sent == []
+    # Only the (harmless) clear of a possible flip notification.
+    assert sent.tags() == []
+    assert sent.clears() == sent.clears("all") == ["ninja_woodfire_turn_food"]
 
 
 async def test_probe_reaches_target(hass, setup):
@@ -203,12 +204,26 @@ async def test_food_ready_cleared_when_lid_opens(hass, setup):
     await step(hass, sensor__g_state="Done", sensor__g_left="0")
     assert sent.tags("all") == sent.tags("probe") == ["ninja_woodfire_food_ready_timer"]
     await step(hass, binary_sensor__g_lid="on")
-    expected = ["ninja_woodfire_food_ready_timer", "ninja_woodfire_food_ready_probe_1", "ninja_woodfire_food_ready_probe_2"]
+    expected = ["ninja_woodfire_food_ready_timer", "ninja_woodfire_food_ready_probe_1", "ninja_woodfire_food_ready_probe_2", "ninja_woodfire_turn_food"]
     assert sorted(sent.clears("all")) == sorted(expected)
-    assert sorted(sent.clears("probe")) == sorted(expected)
+    assert sorted(sent.clears("probe")) == sorted(expected[:3])
     assert sent.clears("none") == []
     await step(hass, binary_sensor__g_lid="off")
-    assert len(sent.clears()) == 6
+    assert len(sent.clears()) == 7
+
+
+async def test_turn_food_cleared_on_lid_or_end(hass, setup):
+    sent = setup
+    await step(hass, sensor__g_state="Cooking", sensor__g_left="120")
+    await step(hass, sensor__g_state="Turn food")
+    assert "ninja_woodfire_turn_food" in sent.tags("all")
+    await step(hass, binary_sensor__g_lid="on")
+    assert "ninja_woodfire_turn_food" in sent.clears("all")
+    assert "ninja_woodfire_turn_food" not in sent.clears("none")
+    sent.clear()
+    await step(hass, binary_sensor__g_lid="off", sensor__g_state="Cooking")
+    await step(hass, sensor__g_state="Done", sensor__g_left="0")
+    assert "ninja_woodfire_turn_food" in sent.clears("all")
 
 
 async def test_connected_after_being_offline(hass, setup, freezer):
@@ -247,7 +262,7 @@ async def test_no_connected_notification_after_restart(hass, setup, freezer):
 async def test_done_after_probe_is_not_sent_twice(hass, setup):
     """A probe cook ending in "done" only gives the probe notification."""
     sent = setup
-    await step(hass, sensor__g_state="Cooking", sensor__g_left="3000", sensor__g_p1="50", sensor__g_p1_target="60")
+    await step(hass, sensor__g_state="Cooking", sensor__g_left="3000", sensor__g_p1="50", number__g_p1_target="60")
     await step(hass, sensor__g_p1="60")
     await step(hass, sensor__g_state="Done", sensor__g_left="0")
     assert sent.tags("probe") == ["ninja_woodfire_food_ready_probe_1"]
@@ -256,7 +271,7 @@ async def test_done_after_probe_is_not_sent_twice(hass, setup):
 async def test_done_with_probe_preset_is_sent(hass, setup):
     """With no known probe target (e.g. an unknown preset), "done" is sent."""
     sent = setup
-    await step(hass, sensor__g_state="Cooking", sensor__g_left="3000", sensor__g_p1="50", sensor__g_p1_target="unknown")
+    await step(hass, sensor__g_state="Cooking", sensor__g_left="3000", sensor__g_p1="50", number__g_p1_target="unknown")
     await step(hass, sensor__g_state="Done", sensor__g_left="0")
     assert sent.tags("probe") == ["ninja_woodfire_food_ready_timer"]
 

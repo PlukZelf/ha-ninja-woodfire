@@ -23,6 +23,7 @@ PHASE_LID_OPEN = 8
 
 # Display message codes of header[17] (confirmed live).
 MESSAGE_ADD_FOOD = 1
+MESSAGE_TURN_FOOD = 4  # "flip", ~10 s halfway the cook (live confirmed 24-12-2026)
 MESSAGES_DONE = (6, 7)  # "done", then "get food"
 
 # Expected encrypted half lengths.
@@ -89,6 +90,8 @@ def build_state_from_halves(half1: bytes, half2: bytes) -> NinjaState:
         state.state = "Done" if message in MESSAGES_DONE else "Idle"
     elif message == MESSAGE_ADD_FOOD:
         state.state = "Add food"
+    elif message == MESSAGE_TURN_FOOD:
+        state.state = "Turn food"
     else:
         state.state = "Cooking"
     state.progress = (
@@ -120,6 +123,8 @@ def build_state_from_halves(half1: bytes, half2: bytes) -> NinjaState:
             active=bool(block[2]),
             desired_temp_c=desired,
             preset=preset,
+            preset_food=block[5] if block[3] else 0,
+            preset_doneness=block[6] if block[3] else 0,
             current_temp_c=temp,
         )
 

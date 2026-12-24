@@ -24,7 +24,7 @@ def test_blueprint_is_valid() -> None:
         "/blueprints/automation/ninja_woodfire/grill_notifications.yaml"
     )
     inputs = blueprint.inputs
-    for name in ("grill", "notify_device", "notifications", "turn_at_percent"):
+    for name in ("grill", "notify_device", "notifications"):
         assert name in inputs
 
 

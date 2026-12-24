@@ -511,8 +511,9 @@ connectedToBluetooth / connectedToInternet / error
   - h4 = fase: 2 ontsteken ("ING", woodfire), 3 preheaten, 4 op temp/koken,
     8 deksel open tijdens cook, 0 geen cook of klaar. Na stop: kort mode≠0
     met fase 0, daarna mode 0.
-  - h17 = displaymelding: 1 "add food", 6 "done", 7 "get food"; 2–5 nog niet
-    gezien (vermoedelijk o.a. "turn food"). Deksel open bij "get food" →
+  - h17 = displaymelding: 1 "add food", 4 "flip" (~10 s, precies halverwege
+    de timer; live bevestigd 24-12-2026, Grill LO 4 min), 6 "done", 7 "get
+    food"; 2, 3 en 5 nog niet gezien. Deksel open bij "get food" →
     idle.
   - h5 = voortgang ontsteken/preheaten: de 8 puntjes op het display (12,5 %
     per stap, ~50 s per puntje bij ontsteken). Kan stappen overslaan als de
@@ -531,6 +532,14 @@ connectedToBluetooth / connectedToInternet / error
     Medium 5 = 4), 7 = handmatige doeltemp °C. Temperaturen per voorkeuze uit
     de app-tabel (EU) in `const.PROBE_PRESETS`, live bevestigd 24-12-2026.
     Een voorkeuze kan alleen bij het starten gekozen worden, niet tijdens een cook.
+  - **Probe in het commando** (live bevestigd 24-12-2026, Mac): payload-bytes
+    10-15 = probe 1, 16-21 = probe 2 (aanname, één probe getest), byte 22 =
+    skip_preheat. Per probe: doeltemp u16 LE °C, soort (0 handmatig, 1
+    voorkeuze), voedsel, gaarheid, ingesteld (1). Alles 0 = geen probe-doel.
+    Via BLE kan het probe-doel óók tijdens een cook gewijzigd worden (paneel
+    niet). Elke herzending tijdens een cook moet de live probe-doelen
+    meesturen, anders wist je ze (`control._live_probes`). Voedsel 0 bij
+    voorkeuze = doel 0 → grill meldt meteen "done".
   - Keuzes op het paneel zonder start worden niet uitgezonden. Wijzigingen
     tijdens een cook op het paneel moeten bevestigd worden (piep).
   - Het commando-veld seconds = nieuwe timer (bij aanpassen de resterende tijd

@@ -11,8 +11,19 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import NinjaWoodfireConfigEntry
-from .const import COOK_MODES, GRILL_LEVELS, GRILL_MODE, MODE_LIMITS
+from .const import (
+    COOK_MODES,
+    GRILL_LEVELS,
+    GRILL_MODE,
+    MODE_LIMITS,
+    PROBE_MANUAL,
+    PROBE_OFF,
+    PROBE_PRESET_OPTIONS,
+    PROBE_PRESETS,
+    PROBE_TARGET_DEFAULT,
+)
 from .entity import NinjaControlEntity
+from .gatt_crypto import NO_PROBE, ProbeCommand
 
 _MODE_BY_NAME = {COOK_MODES[number]: number for number in MODE_LIMITS}
 
@@ -22,9 +33,13 @@ async def async_setup_entry(
     entry: NinjaWoodfireConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
-    async_add_entities(
-        [NinjaCookModeSelect(entry.runtime_data), NinjaGrillLevelSelect(entry.runtime_data)]
-    )
+    coordinator = entry.runtime_data
+    async_add_entities([
+        NinjaCookModeSelect(coordinator),
+        NinjaGrillLevelSelect(coordinator),
+        NinjaProbePresetSelect(coordinator, 1),
+        NinjaProbePresetSelect(coordinator, 2),
+    ])
 
 
 class NinjaCookModeSelect(NinjaControlEntity, SelectEntity):
@@ -69,3 +84,48 @@ class NinjaGrillLevelSelect(NinjaControlEntity, SelectEntity):
 
     async def async_select_option(self, option: str) -> None:
         await self.control.async_set_grill_level(option)
+
+
+class NinjaProbePresetSelect(NinjaControlEntity, SelectEntity):
+    """Off, a manual target, or a food/doneness preset for probe 1 or 2."""
+
+    _attr_icon = "mdi:food-steak"
+    _attr_options = [PROBE_OFF, PROBE_MANUAL, *PROBE_PRESET_OPTIONS]
+
+    def __init__(self, coordinator, index: int) -> None:
+        super().__init__(coordinator, f"probe{index}_preset")
+        self._index = index
+        self._attr_name = f"Probe {index} Preset"
+
+    @property
+    def available(self) -> bool:
+        state = self.coordinator.data
+        return (
+            super().available
+            and state is not None
+            and getattr(state, f"probe{self._index}").plugged_in
+        )
+
+    @property
+    def current_option(self) -> str | None:
+        target = self.control.probe(self._index)
+        if not target.configured:
+            return PROBE_OFF
+        if not target.preset:
+            return PROBE_MANUAL
+        food = PROBE_PRESETS.get(target.food)
+        if food is None or target.doneness >= len(food[1]):
+            return None
+        return f"{food[0]} {food[1][target.doneness][0]}"
+
+    async def async_select_option(self, option: str) -> None:
+        if option == PROBE_OFF:
+            target = NO_PROBE
+        elif option == PROBE_MANUAL:
+            current = self.control.probe(self._index)
+            keep = current.target_c if current.configured and not current.preset else 0
+            target = ProbeCommand(target_c=keep or PROBE_TARGET_DEFAULT)
+        else:
+            food, doneness = PROBE_PRESET_OPTIONS[option]
+            target = ProbeCommand(preset=True, food=food, doneness=doneness)
+        await self.control.async_set_probe(self._index, target)

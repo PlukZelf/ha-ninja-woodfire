@@ -24,7 +24,7 @@ from .protocol import NinjaState
 
 
 
-STATE_OPTIONS = ["Off", "Idle", "Igniting", "Preheating", "Add food", "Cooking", "Done"]
+STATE_OPTIONS = ["Off", "Idle", "Igniting", "Preheating", "Add food", "Cooking", "Turn food", "Done"]
 
 @dataclass(frozen=True, kw_only=True)
 class NinjaSensorDescription(SensorEntityDescription):
@@ -77,28 +77,12 @@ SENSOR_DESCRIPTIONS: tuple[NinjaSensorDescription, ...] = (
         value_fn=lambda s: s.probe1.current_temp_c if s.probe1.plugged_in else None,
     ),
     NinjaSensorDescription(
-        key="probe1_target",
-        name="Probe 1 Target",
-        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
-        device_class=SensorDeviceClass.TEMPERATURE,
-        value_fn=lambda s: s.probe1.desired_temp_c if s.probe1.active else None,
-        attrs_fn=lambda s: {"preset": s.probe1.preset if s.probe1.active else None},
-    ),
-    NinjaSensorDescription(
         key="probe2_temp",
         name="Probe 2 Temperature",
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         device_class=SensorDeviceClass.TEMPERATURE,
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda s: s.probe2.current_temp_c if s.probe2.plugged_in else None,
-    ),
-    NinjaSensorDescription(
-        key="probe2_target",
-        name="Probe 2 Target",
-        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
-        device_class=SensorDeviceClass.TEMPERATURE,
-        value_fn=lambda s: s.probe2.desired_temp_c if s.probe2.active else None,
-        attrs_fn=lambda s: {"preset": s.probe2.preset if s.probe2.active else None},
     ),
 )
 

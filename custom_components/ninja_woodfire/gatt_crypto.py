@@ -39,6 +39,8 @@ Do NOT modify the algorithm or constants.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import os
 
 from Crypto.Cipher import AES
@@ -222,6 +224,34 @@ def build_auth_write(
     return _build_message(mac_bytes, b"\x00\x00\x00\x00", ciphermode, payload)
 
 
+@dataclass(frozen=True)
+class ProbeCommand:
+    """Target of one probe in a cook command (live confirmed 24-12-2026).
+
+    Six bytes: target °C (u16 LE), kind (0 manual, 1 food/doneness preset),
+    food, doneness position, configured flag. All zero = no probe target.
+    """
+
+    target_c: int = 0
+    preset: bool = False
+    food: int = 0
+    doneness: int = 0
+
+    @property
+    def configured(self) -> bool:
+        return self.preset or self.target_c > 0
+
+    def to_bytes(self) -> bytes:
+        if not self.configured:
+            return bytes(6)
+        return int(self.target_c).to_bytes(2, "little") + bytes(
+            [1 if self.preset else 0, self.food & 0xFF, self.doneness & 0xFF, 1]
+        )
+
+
+NO_PROBE = ProbeCommand()
+
+
 def build_cook_command(
     mac_bytes: bytes,
     counter: bytes,
@@ -230,6 +260,7 @@ def build_cook_command(
     seconds: int,
     woodfire: bool = False,
     ciphermode: bytes = DEFAULT_CIPHERMODE,
+    probes: tuple[ProbeCommand, ProbeCommand] = (NO_PROBE, NO_PROBE),
 ) -> bytes:
     """write2 of a command cycle: a cook command echoing the live ``counter``.
 
@@ -241,5 +272,7 @@ def build_cook_command(
         bytes([_BT_DATA_TYPE_COOK, 0, mode & 0xFF, 1 if woodfire else 0])
         + int(temp_c).to_bytes(2, "little")
         + int(seconds).to_bytes(4, "little")
+        + probes[0].to_bytes()
+        + probes[1].to_bytes()
     )
     return _build_message(mac_bytes, counter, ciphermode, payload)

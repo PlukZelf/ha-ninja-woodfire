@@ -28,13 +28,14 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 
 from . import gatt_crypto
+from .gatt_crypto import NO_PROBE, ProbeCommand
 from .const import (
     CONTROL_CONNECT_TIMEOUT,
     CONTROL_COUNTER_TIMEOUT,
@@ -48,6 +49,9 @@ from .const import (
     GRILL_LEVELS,
     GRILL_MODE,
     MODE_LIMITS,
+    PROBE_PRESETS,
+    PROBE_TARGET_MAX,
+    PROBE_TARGET_MIN,
     STOP_MODE,
     ModeLimits,
 )
@@ -63,7 +67,7 @@ class ControlNotReady(HomeAssistantError):
 
 
 # States in which a cook is running (the grill accepts adjustments).
-COOKING_STATES = ("Igniting", "Preheating", "Add food", "Cooking")
+COOKING_STATES = ("Igniting", "Preheating", "Add food", "Cooking", "Turn food")
 
 
 @dataclass
@@ -74,6 +78,7 @@ class CookPlan:
     temp_c: int = DEFAULT_PLAN_TEMP_C
     minutes: int = DEFAULT_PLAN_MINUTES
     woodfire: bool = False
+    probes: list[ProbeCommand] = field(default_factory=lambda: [NO_PROBE, NO_PROBE])
 
 
 class NinjaWoodfireControl:
@@ -123,6 +128,28 @@ class NinjaWoodfireControl:
             return self._coordinator.data.woodfire
         return self.plan.woodfire
 
+    def probe(self, index: int) -> ProbeCommand:
+        """Target of probe 1 or 2: the running cook's, else the plan's."""
+        if self.is_cooking:
+            return self._live_probes()[index - 1]
+        return self.plan.probes[index - 1]
+
+    def _live_probes(self) -> tuple[ProbeCommand, ProbeCommand]:
+        """Probe targets of the running cook, so a re-send keeps them."""
+        state = self._coordinator.data
+        result = []
+        for probe in (state.probe1, state.probe2):
+            if not probe.active:
+                result.append(NO_PROBE)
+            elif probe.preset_food:
+                result.append(ProbeCommand(
+                    target_c=probe.desired_temp_c or 0, preset=True,
+                    food=probe.preset_food, doneness=probe.preset_doneness,
+                ))
+            else:
+                result.append(ProbeCommand(target_c=probe.desired_temp_c or 0))
+        return result[0], result[1]
+
     @staticmethod
     def _check(mode: int, temp_c: int | None, minutes: int | None) -> None:
         """Refuse values the grill's panel does not allow in this mode."""
@@ -169,6 +196,7 @@ class NinjaWoodfireControl:
                 temp_c=limits.fit_temp(state.oven_desired_temp_c),
                 seconds=min(seconds, minutes * 60) if seconds else minutes * 60,
                 woodfire=limits.woodfire_always or state.woodfire,
+                probes=self._live_probes(),
             )
         else:
             self.plan.mode = mode
@@ -214,8 +242,40 @@ class NinjaWoodfireControl:
         self.plan.woodfire = enabled
         self._notify()
 
+    async def async_set_probe(self, index: int, target: ProbeCommand) -> None:
+        """Set the target of probe 1 or 2 (NO_PROBE clears it)."""
+        if index not in (1, 2):
+            raise ControlNotReady(f"Unknown probe {index}.")
+        if target.preset:
+            food = PROBE_PRESETS.get(target.food)
+            if food is None or not 0 <= target.doneness < len(food[1]):
+                raise ControlNotReady("Unknown probe preset.")
+            target = ProbeCommand(
+                target_c=food[1][target.doneness][1], preset=True,
+                food=target.food, doneness=target.doneness,
+            )
+        elif target.configured and not PROBE_TARGET_MIN <= target.target_c <= PROBE_TARGET_MAX:
+            raise ControlNotReady(
+                f"A manual probe target must be {PROBE_TARGET_MIN}–{PROBE_TARGET_MAX} °C, "
+                f"not {target.target_c} °C."
+            )
+        if self.is_cooking:
+            probe = getattr(self._coordinator.data, f"probe{index}")
+            if target.configured and not probe.plugged_in:
+                raise ControlNotReady(f"Probe {index} is not plugged in.")
+            probes = list(self._live_probes())
+            probes[index - 1] = target
+            await self._send_adjusted(probes=(probes[0], probes[1]))
+        else:
+            self.plan.probes[index - 1] = target
+            self._notify()
+
     async def _send_adjusted(
-        self, *, temp_c: int | None = None, seconds: int | None = None
+        self,
+        *,
+        temp_c: int | None = None,
+        seconds: int | None = None,
+        probes: tuple[ProbeCommand, ProbeCommand] | None = None,
     ) -> None:
         """Re-send the running cook with one setting changed."""
         state = self._coordinator.data
@@ -229,6 +289,7 @@ class NinjaWoodfireControl:
             temp_c=temp_c if temp_c is not None else state.oven_desired_temp_c,
             seconds=seconds,
             woodfire=state.woodfire,
+            probes=probes if probes is not None else self._live_probes(),
         )
 
     # --------------------------------------------------------- start / stop
@@ -272,7 +333,21 @@ class NinjaWoodfireControl:
             temp_c=self.plan.temp_c,
             seconds=self.plan.minutes * 60,
             woodfire=self.plan.woodfire,
+            probes=self._plan_probes_for_start(),
         )
+
+    def _plan_probes_for_start(self) -> tuple[ProbeCommand, ProbeCommand]:
+        """The plan's probe targets, only for probes that are plugged in."""
+        state = self._coordinator.data
+        plugged = (
+            state is not None and state.probe1.plugged_in,
+            state is not None and state.probe2.plugged_in,
+        )
+        p1, p2 = (
+            target if is_in else NO_PROBE
+            for target, is_in in zip(self.plan.probes, plugged)
+        )
+        return p1, p2
 
     async def async_stop_cook(self) -> None:
         if not self.is_cooking:
@@ -282,7 +357,13 @@ class NinjaWoodfireControl:
     # ------------------------------------------------------------ transport
 
     async def _send(
-        self, *, mode: int, temp_c: int, seconds: int, woodfire: bool
+        self,
+        *,
+        mode: int,
+        temp_c: int,
+        seconds: int,
+        woodfire: bool,
+        probes: tuple[ProbeCommand, ProbeCommand] = (NO_PROBE, NO_PROBE),
     ) -> None:
         try:
             mac = gatt_crypto.mac_bytes_from_address(self._address)
@@ -297,7 +378,7 @@ class NinjaWoodfireControl:
         async with self._lock:
             try:
                 async with asyncio.timeout(CONTROL_CONNECT_TIMEOUT):
-                    await self._run_command_cycle(mac, mode, temp_c, seconds, woodfire)
+                    await self._run_command_cycle(mac, mode, temp_c, seconds, woodfire, probes)
             except ControlNotReady:
                 raise
             except (TimeoutError, asyncio.TimeoutError) as err:
@@ -311,7 +392,13 @@ class NinjaWoodfireControl:
         self._notify()
 
     async def _run_command_cycle(
-        self, mac: bytes, mode: int, temp_c: int, seconds: int, woodfire: bool
+        self,
+        mac: bytes,
+        mode: int,
+        temp_c: int,
+        seconds: int,
+        woodfire: bool,
+        probes: tuple[ProbeCommand, ProbeCommand] = (NO_PROBE, NO_PROBE),
     ) -> None:
         # Imported here so the module loads without the Bluetooth stack (tests).
         from bleak_retry_connector import (
@@ -366,11 +453,12 @@ class NinjaWoodfireControl:
             await asyncio.sleep(0.2)  # spacing like the official app
 
             write2 = gatt_crypto.build_cook_command(
-                mac, counter, mode=mode, temp_c=temp_c, seconds=seconds, woodfire=woodfire
+                mac, counter, mode=mode, temp_c=temp_c, seconds=seconds,
+                woodfire=woodfire, probes=probes,
             )
             _LOGGER.debug(
-                "Sending cook command mode=%s temp=%s secs=%s woodfire=%s",
-                mode, temp_c, seconds, woodfire,
+                "Sending cook command mode=%s temp=%s secs=%s woodfire=%s probes=%s",
+                mode, temp_c, seconds, woodfire, probes,
             )
             await client.write_gatt_char(GATT_WRITE_UUID, write2, response=True)
             await asyncio.sleep(0.5)  # let the grill apply before disconnecting

@@ -4,6 +4,30 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog, and this project follows semantic versioning (0.x releases).
 
+## 0.7.0
+
+### Added
+
+- Set probe targets from Home Assistant: per probe a **Probe N Preset**
+  select (Off, Manual or a food/doneness preset) and a **Probe N Target**
+  number (40–99 °C), available while the probe is plugged in. Works before a
+  cook (sent with Start Cook) and during a cook.
+- State shows **Turn food** when the grill shows "flip" (about 10 seconds,
+  halfway through the cook).
+
+### Changed
+
+- **Target Temperature is now Cook Temperature**, with a new entity ID
+  (`number.<grill>_cook_temperature`), so it is no longer confused with the
+  probe targets. The Probe 1/2 Target sensors are replaced by the settable
+  numbers (`number.<grill>_probe_1_target`). Update automations and
+  dashboards that used the old entity IDs.
+- Changing the cook during a probe cook keeps the probe targets.
+- The notifications blueprint reads the probe targets from the new numbers,
+  and Turn food now reacts to the grill's own "flip" (the "Turn after %"
+  setting is gone). The turn-food notification is removed when you open
+  the lid or the cook ends. Re-import it.
+
 ## 0.6.0
 
 ### Added

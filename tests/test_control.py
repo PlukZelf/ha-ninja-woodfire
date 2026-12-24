@@ -48,7 +48,7 @@ def _make(
 
 def _sent(cycle: AsyncMock) -> list[tuple]:
     """(mode, temp, seconds, woodfire) of every command sent."""
-    return [call.args[1:] for call in cycle.await_args_list]
+    return [call.args[1:5] for call in cycle.await_args_list]
 
 
 def run(coro):

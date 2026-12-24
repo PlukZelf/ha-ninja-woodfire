@@ -116,3 +116,19 @@ PROBE_PRESETS: dict[int, tuple[str, tuple[tuple[str, int], ...]]] = {
         ("Rare", 55), ("Med Rare", 60), ("Medium", 65), ("Med Well", 70), ("Well", 75),
     )),
 }
+
+# Manual probe target range on the grill (°C), and the default when a probe is
+# switched to a manual target without a value.
+PROBE_TARGET_MIN = 40
+PROBE_TARGET_MAX = 99
+PROBE_TARGET_DEFAULT = 75
+
+# Option names for the probe preset selects: "Off", "Manual", then every preset
+# as "<food> <doneness>" mapped to (food, doneness position).
+PROBE_OFF = "Off"
+PROBE_MANUAL = "Manual"
+PROBE_PRESET_OPTIONS: dict[str, tuple[int, int]] = {
+    f"{food} {level}": (food_id, index)
+    for food_id, (food, levels) in PROBE_PRESETS.items()
+    for index, (level, _temp) in enumerate(levels)
+}

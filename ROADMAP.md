@@ -11,7 +11,6 @@ Open items. For what the integration does today, see [README.md](README.md).
 
 ## Monitoring
 
-- [ ] Find the "turn food" message: the grill shows it on the display and beeps. It is probably one of the display message codes not seen yet (2–5). Then the turn-food notification can use it instead of the timer.
 - [ ] Find out what the Grill Temperature field measures: it follows the cooking temperature in Grill mode, but stays well below the target in Roast.
 - [ ] Find out whether the grill reports error codes anywhere Home Assistant can read it.
 

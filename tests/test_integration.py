@@ -38,11 +38,11 @@ DONE = GrillBroadcast(mode=5, phase=0, message=6, target_c=180, time_set_s=1800)
 ENTITY_KEYS = {
     "sensor": [
         "state", "preheat_progress", "oven_current_temp", "time_left",
-        "probe1_temp", "probe1_target", "probe2_temp", "probe2_target",
+        "probe1_temp", "probe2_temp",
     ],
     "binary_sensor": ["connected", "lid_open", "probe1_plugged", "probe2_plugged"],
-    "number": ["set_target_temp", "cook_time"],
-    "select": ["cook_mode_select", "grill_level"],
+    "number": ["cook_temperature", "cook_time", "probe1_target_temp", "probe2_target_temp"],
+    "select": ["cook_mode_select", "grill_level", "probe1_preset", "probe2_preset"],
     "switch": ["woodfire", "connect_enabled"],
     "button": ["start_cook", "stop_cook"],
 }
@@ -95,7 +95,12 @@ def state(hass: HomeAssistant, domain: str, key: str) -> str:
 
 def sent(mock_commands) -> list[tuple]:
     """(mode, temp, seconds, woodfire) of every command sent."""
-    return [call.args[1:] for call in mock_commands.await_args_list]
+    return [call.args[1:5] for call in mock_commands.await_args_list]
+
+
+def sent_probes(mock_commands) -> list[tuple]:
+    """Probe targets of every command sent."""
+    return [call.args[5] for call in mock_commands.await_args_list]
 
 
 async def call(hass: HomeAssistant, domain: str, service: str, entity_id: str, **data) -> None:
@@ -249,7 +254,7 @@ async def test_cook_phases(hass: HomeAssistant, mock_commands) -> None:
     assert state(hass, "select", "cook_mode_select") == "Grill"
     assert state(hass, "select", "grill_level") == "LO"
     # Grill has levels, not a free temperature.
-    assert state(hass, "number", "set_target_temp") == STATE_UNAVAILABLE
+    assert state(hass, "number", "cook_temperature") == STATE_UNAVAILABLE
     assert float(state(hass, "number", "cook_time")) == 30
 
     await broadcast(hass, entry, DONE)
@@ -267,14 +272,14 @@ async def test_grill_high_level_has_a_nine_bit_target(hass: HomeAssistant, mock_
 async def test_number_limits_follow_the_mode(hass: HomeAssistant, mock_commands) -> None:
     entry = await setup_grill(hass)
     await broadcast(hass, entry, ROAST)
-    temp = hass.states.get(eid(hass, "number", "set_target_temp"))
+    temp = hass.states.get(eid(hass, "number", "cook_temperature"))
     assert (temp.attributes["min"], temp.attributes["max"], temp.attributes["step"]) == (120, 220, 5)
     minutes = hass.states.get(eid(hass, "number", "cook_time"))
     assert (minutes.attributes["min"], minutes.attributes["max"]) == (1, 240)
 
     await broadcast(hass, entry, IDLE)
     await call(hass, "select", "select_option", eid(hass, "select", "cook_mode_select"), option="Dehydrate")
-    temp = hass.states.get(eid(hass, "number", "set_target_temp"))
+    temp = hass.states.get(eid(hass, "number", "cook_temperature"))
     assert (temp.attributes["min"], temp.attributes["max"]) == (40, 90)
     assert state(hass, "select", "grill_level") == STATE_UNAVAILABLE
 
@@ -298,13 +303,19 @@ async def test_probes(hass: HomeAssistant, mock_commands) -> None:
     assert state(hass, "binary_sensor", "probe1_plugged") == STATE_ON
     assert state(hass, "binary_sensor", "probe2_plugged") == STATE_ON
     assert float(state(hass, "sensor", "probe1_temp")) == 45
-    assert float(state(hass, "sensor", "probe1_target")) == 63
+    assert float(state(hass, "number", "probe1_target_temp")) == 63
+    assert state(hass, "select", "probe1_preset") == "Manual"
     assert float(state(hass, "sensor", "probe2_temp")) == 12
-    assert hass.states.get(eid(hass, "sensor", "probe1_target")).attributes["preset"] is None
     # A food/doneness preset: the target comes from the preset table.
-    target = hass.states.get(eid(hass, "sensor", "probe2_target"))
-    assert float(target.state) == 53
-    assert target.attributes["preset"] == "Beef Medium 5"
+    assert float(state(hass, "number", "probe2_target_temp")) == 53
+    assert state(hass, "select", "probe2_preset") == "Beef Medium 5"
+
+
+async def test_probe_controls_need_the_probe(hass: HomeAssistant, mock_commands) -> None:
+    entry = await setup_grill(hass)
+    await broadcast(hass, entry, COOKING)
+    assert state(hass, "number", "probe1_target_temp") == STATE_UNAVAILABLE
+    assert state(hass, "select", "probe1_preset") == STATE_UNAVAILABLE
 
 
 async def test_unknown_probe_preset(hass: HomeAssistant, mock_commands) -> None:
@@ -313,7 +324,50 @@ async def test_unknown_probe_preset(hass: HomeAssistant, mock_commands) -> None:
         **{**COOKING.__dict__,
            "probe1": {"plugged": True, "active": True, "preset": True, "food": 7}}
     ))
-    assert state(hass, "sensor", "probe1_target") == STATE_UNKNOWN
+    assert state(hass, "select", "probe1_preset") == STATE_UNKNOWN
+
+
+async def test_set_probe_during_cook(hass: HomeAssistant, mock_commands) -> None:
+    from custom_components.ninja_woodfire.gatt_crypto import NO_PROBE, ProbeCommand
+    entry = await setup_grill(hass)
+    await broadcast(hass, entry, GrillBroadcast(
+        **{**ROAST.__dict__, "probe1": {"plugged": True}}
+    ))
+    await call(hass, "select", "select_option", eid(hass, "select", "probe1_preset"), option="Beef Medium 5")
+    assert sent(mock_commands)[-1] == (5, 180, 1500, False)  # the cook itself is kept
+    assert sent_probes(mock_commands)[-1] == (
+        ProbeCommand(target_c=53, preset=True, food=1, doneness=4), NO_PROBE,
+    )
+    await call(hass, "number", "set_value", eid(hass, "number", "probe1_target_temp"), value=60)
+    assert sent_probes(mock_commands)[-1] == (ProbeCommand(target_c=60), NO_PROBE)
+
+
+async def test_probe_target_kept_when_cook_changes(hass: HomeAssistant, mock_commands) -> None:
+    from custom_components.ninja_woodfire.gatt_crypto import NO_PROBE, ProbeCommand
+    entry = await setup_grill(hass)
+    await broadcast(hass, entry, GrillBroadcast(
+        **{**ROAST.__dict__, "probe1": {"plugged": True, "active": True, "target": 60}}
+    ))
+    await call(hass, "number", "set_value", eid(hass, "number", "cook_temperature"), value=200)
+    assert sent_probes(mock_commands)[-1] == (ProbeCommand(target_c=60), NO_PROBE)
+
+
+async def test_idle_probe_target_goes_with_start(hass: HomeAssistant, mock_commands) -> None:
+    from custom_components.ninja_woodfire.gatt_crypto import NO_PROBE, ProbeCommand
+    entry = await setup_grill(hass)
+    await broadcast(hass, entry, GrillBroadcast(probe1={"plugged": True}))
+    await call(hass, "number", "set_value", eid(hass, "number", "probe1_target_temp"), value=65)
+    assert sent(mock_commands) == []
+    assert state(hass, "select", "probe1_preset") == "Manual"
+    await call(hass, "button", "press", eid(hass, "button", "start_cook"))
+    assert sent_probes(mock_commands)[-1] == (ProbeCommand(target_c=65), NO_PROBE)
+
+
+async def test_manual_probe_target_range(hass: HomeAssistant, mock_commands) -> None:
+    entry = await setup_grill(hass)
+    await broadcast(hass, entry, GrillBroadcast(probe1={"plugged": True}))
+    with pytest.raises(Exception):
+        await call(hass, "number", "set_value", eid(hass, "number", "probe1_target_temp"), value=120)
 
 
 async def test_grill_out_of_range_shows_off(hass: HomeAssistant, mock_commands) -> None:
@@ -336,7 +390,7 @@ async def test_connect_switch(hass: HomeAssistant, mock_commands) -> None:
     assert entry.options["connect_enabled"] is False
     assert state(hass, "sensor", "state") == "Off"
     assert state(hass, "binary_sensor", "connected") == STATE_OFF
-    assert state(hass, "number", "set_target_temp") == STATE_UNAVAILABLE
+    assert state(hass, "number", "cook_temperature") == STATE_UNAVAILABLE
     # Broadcasts are ignored while off.
     await broadcast(hass, entry, IDLE)
     assert state(hass, "sensor", "state") == "Off"
@@ -376,11 +430,11 @@ async def test_idle_settings_only_prepare_the_next_cook(hass: HomeAssistant, moc
     await broadcast(hass, entry, IDLE)
 
     await call(hass, "select", "select_option", eid(hass, "select", "cook_mode_select"), option="Smoke")
-    await call(hass, "number", "set_value", eid(hass, "number", "set_target_temp"), value=120)
+    await call(hass, "number", "set_value", eid(hass, "number", "cook_temperature"), value=120)
     await call(hass, "number", "set_value", eid(hass, "number", "cook_time"), value=240)
     assert sent(mock_commands) == []
     assert state(hass, "select", "cook_mode_select") == "Smoke"
-    assert float(state(hass, "number", "set_target_temp")) == 120
+    assert float(state(hass, "number", "cook_temperature")) == 120
     assert state(hass, "switch", "woodfire") == STATE_ON  # Smoke always uses woodfire
 
     await call(hass, "button", "press", eid(hass, "button", "start_cook"))
@@ -391,7 +445,7 @@ async def test_changes_during_cook_are_sent(hass: HomeAssistant, mock_commands) 
     entry = await setup_grill(hass)
     await broadcast(hass, entry, ROAST)
 
-    await call(hass, "number", "set_value", eid(hass, "number", "set_target_temp"), value=200)
+    await call(hass, "number", "set_value", eid(hass, "number", "cook_temperature"), value=200)
     assert sent(mock_commands)[-1] == (5, 200, 1500, False)  # keeps the time left
 
     await call(hass, "select", "select_option", eid(hass, "select", "cook_mode_select"), option="Bake")
@@ -450,7 +504,7 @@ async def test_bluetooth_failure_is_reported(hass: HomeAssistant, mock_commands)
     await broadcast(hass, entry, ROAST)
     mock_commands.side_effect = ControlNotReady("Could not connect to the grill.")
     with pytest.raises(HomeAssistantError):
-        await call(hass, "number", "set_value", eid(hass, "number", "set_target_temp"), value=200)
+        await call(hass, "number", "set_value", eid(hass, "number", "cook_temperature"), value=200)
 
 
 # --------------------------------------------------------------- start_cook action
@@ -535,3 +589,13 @@ async def test_start_cook_action_refused_while_cooking(hass: HomeAssistant, mock
         await hass.services.async_call(
             DOMAIN, "start_cook", {"mode": "grill", "temperature": 200, "duration": 10}, blocking=True
         )
+
+
+async def test_turn_food_state(hass: HomeAssistant, mock_commands) -> None:
+    """The grill's "flip" message (code 4) halfway through the cook."""
+    entry = await setup_grill(hass)
+    await broadcast(hass, entry, GrillBroadcast(**{**COOKING.__dict__, "message": 4}))
+    assert state(hass, "sensor", "state") == "Turn food"
+    # Still a running cook: changes are sent straight away.
+    await call(hass, "number", "set_value", eid(hass, "number", "cook_time"), value=20)
+    assert len(sent(mock_commands)) == 1
