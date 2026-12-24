@@ -259,3 +259,10 @@ async def test_done_with_probe_preset_is_sent(hass, setup):
     await step(hass, sensor__g_state="Cooking", sensor__g_left="3000", sensor__g_p1="50", sensor__g_p1_target="unknown")
     await step(hass, sensor__g_state="Done", sensor__g_left="0")
     assert sent.tags("probe") == ["ninja_woodfire_food_ready_timer"]
+
+
+async def test_automation_is_related_to_the_grill(hass, setup):
+    """The automation shows under "Related" on the grill's device page."""
+    from homeassistant.components.automation import automations_with_device
+    sent = setup
+    assert len(automations_with_device(hass, sent.device_id)) == 3

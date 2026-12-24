@@ -376,3 +376,13 @@ actions:
             message: clear_notification
             data:
               tag: ninja_woodfire_food_ready_probe_2
+      # Never runs. It only names the grill, so this automation is listed
+      # under "Related" on the grill's device page (Home Assistant finds
+      # devices in the actions, not in the template triggers above).
+      - conditions:
+          - condition: template
+            value_template: "{{ false }}"
+        sequence:
+          - action: homeassistant.update_entity
+            target:
+              device_id: !input grill
