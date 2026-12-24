@@ -198,6 +198,12 @@ variables:
   food_ready_message: !input food_ready_message
   # Tapping a notification opens the grill's device page in Home Assistant.
   grill_url: "/config/devices/device/{{ grill }}"
+  # True for a short while after the grill came back in range. A grill that
+  # drops out and comes back would otherwise repeat "add food", "flip" and
+  # "food ready" for a state it was already in.
+  reconnected: >-
+    {% set c = expand(device_entities(grill)) | selectattr('domain', 'eq', 'binary_sensor') | selectattr('attributes.device_class', 'eq', 'connectivity') | list %}
+    {{ c | count > 0 and c[0].state == 'on' and (now() - c[0].last_changed).total_seconds() < 15 }}
 
 actions:
   - choose:
@@ -251,7 +257,7 @@ actions:
           - condition: trigger
             id: add_food
           - condition: template
-            value_template: "{{ 'add_food' in notifications }}"
+            value_template: "{{ 'add_food' in notifications and not reconnected }}"
         sequence:
           - domain: mobile_app
             type: notify
@@ -287,7 +293,7 @@ actions:
           - condition: trigger
             id: turn_food
           - condition: template
-            value_template: "{{ 'turn_food' in notifications }}"
+            value_template: "{{ 'turn_food' in notifications and not reconnected }}"
         sequence:
           - domain: mobile_app
             type: notify
@@ -313,7 +319,7 @@ actions:
               - probe 1
               - probe 2
           - condition: template
-            value_template: "{{ 'food_ready' in notifications }}"
+            value_template: "{{ 'food_ready' in notifications and not reconnected }}"
           # "done" after a probe cook: the probe notification was already sent.
           - condition: template
             value_template: >-

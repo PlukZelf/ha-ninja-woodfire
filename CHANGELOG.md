@@ -27,6 +27,8 @@ The format is based on Keep a Changelog, and this project follows semantic versi
   and Turn food now reacts to the grill's own "flip" (the "Turn after %"
   setting is gone). The turn-food notification is removed when you open
   the lid or the cook ends. Re-import it.
+- Notifications are no longer repeated when the grill drops out of range and
+  comes back while it shows "add food", "flip" or "done".
 
 ## 0.6.0
 

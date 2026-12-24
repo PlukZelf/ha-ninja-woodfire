@@ -6,6 +6,8 @@ device; each phone notification is replaced by an event so it can be checked.
 from datetime import timedelta
 from pathlib import Path
 
+from homeassistant.util import dt as dt_util
+
 import pytest
 from homeassistant.setup import async_setup_component
 from homeassistant.util.yaml import load_yaml
@@ -97,8 +99,10 @@ async def _setup(hass, automations):
         reg.async_get_or_create(domain, "ninja_woodfire", obj, device_id=dev.id, suggested_object_id=obj, config_entry=entry)
     sent = Sent()
     hass.bus.async_listen("fired", lambda e: sent.append(dict(e.data)))
+    # The grill has been online for a while (not "just reconnected").
+    long_ago = dt_util.utcnow().timestamp() - 3600
     for eid, st in INITIAL.items():
-        hass.states.async_set(eid, st, ATTRS[eid])
+        hass.states.async_set(eid, st, ATTRS[eid], timestamp=long_ago)
     assert await async_setup_component(hass, "automation", {"automation": [
         automation(alias, **override) for alias, override in automations
     ]})
@@ -281,3 +285,22 @@ async def test_automation_is_related_to_the_grill(hass, setup):
     from homeassistant.components.automation import automations_with_device
     sent = setup
     assert len(automations_with_device(hass, sent.device_id)) == 3
+
+
+async def test_reconnect_does_not_repeat_notifications(hass, setup, freezer):
+    sent = setup
+    await step(hass, sensor__g_state="Cooking", sensor__g_left="10")
+    await step(hass, sensor__g_state="Done", sensor__g_left="0")
+    assert sent.tags("all") == ["ninja_woodfire_food_ready_timer"]
+    # Out of range for a few minutes, then back while still showing "done".
+    await step(hass, binary_sensor__g_connected="off", sensor__g_state="Off")
+    freezer.tick(timedelta(minutes=3))
+    await step(hass, binary_sensor__g_connected="on", sensor__g_state="Done")
+    assert sent.tags("all") == ["ninja_woodfire_food_ready_timer", "ninja_woodfire_connected"]
+    # Same for "add food" and "flip".
+    for st in ("Add food", "Turn food"):
+        await step(hass, binary_sensor__g_connected="off", sensor__g_state="Off")
+        freezer.tick(timedelta(minutes=3))
+        await step(hass, binary_sensor__g_connected="on", sensor__g_state=st)
+    assert "ninja_woodfire_add_food" not in sent.tags()
+    assert "ninja_woodfire_turn_food" not in sent.tags()
