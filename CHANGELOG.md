@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-The format is based on Keep a Changelog, and this project intends to follow semantic versioning once releases begin.
+The format is based on Keep a Changelog, and this project follows semantic versioning (0.x releases).
 
 ## 0.6.0
 
@@ -145,7 +145,7 @@ The format is based on Keep a Changelog, and this project intends to follow sema
 - `crypto.py`, `advert_decode.py`, `advert.py`: the shippable
   decrypt + decode + state-mapping pipeline, plus `tests/test_advert.py`.
 
-## 0.5.0
+## Before 0.2.0 (unreleased)
 
 ### Added
 

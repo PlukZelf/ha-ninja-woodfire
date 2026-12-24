@@ -59,7 +59,7 @@
         },
         "woodfire": {
           "name": "Woodfire",
-          "description": "Add wood smoke flavour."
+          "description": "Add wood smoke flavour. Default: off, except Smoke, which always uses woodfire."
         }
       }
     }

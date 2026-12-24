@@ -59,7 +59,7 @@
         },
         "woodfire": {
           "name": "Woodfire",
-          "description": "Houtrooksmaak toevoegen."
+          "description": "Houtrooksmaak toevoegen. Standaard uit, behalve bij Smoke, dat altijd woodfire gebruikt."
         }
       }
     }

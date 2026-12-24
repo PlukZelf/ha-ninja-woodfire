@@ -5,8 +5,9 @@ blueprint:
     which ones you want (all are on by default):
 
 
-    - **Grill online** – the grill comes online. Tap it to open the grill in
-    Home Assistant. Removed again when the grill goes offline.
+    - **Grill online** – the grill comes online after being offline for at
+    least a minute (not when Home Assistant restarts). Removed again when the
+    grill goes offline.
 
     - **Preheat ready / add food** – the grill is at temperature and shows
     "add food". Removed again when you open the lid.
@@ -17,14 +18,14 @@ blueprint:
     - **Food ready** – a probe reaches its target temperature, or the grill
     shows "done" at the end of the cook (timer). Works for timed and probe
     cooks without changing anything. Stopping a cook yourself does not send
-    it. Removed again when you open the lid. A probe notification needs a
-    manual probe target; with a food/doneness preset you get the "done"
-    notification instead.
+    it. Removed again when you open the lid. The probe works with a manual
+    target and with a food/doneness preset; a probe cook gives one
+    notification, not two.
 
 
-    Every notification opens the grill's device page when you tap it. Titles
-    and messages can be changed in the sections below, for example into your
-    own language.
+    Every notification opens the grill's device page when you tap it, and the
+    automation is listed under "Related" on that page. Titles and messages can
+    be changed in the sections below, for example into your own language.
   domain: automation
   source_url: https://github.com/PlukZelf/ha-ninja-woodfire/blob/main/blueprints/automation/ninja_woodfire/grill_notifications.yaml
   input:

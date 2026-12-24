@@ -17,7 +17,7 @@ body:
     id: versions
     attributes:
       label: Home Assistant and integration version
-      placeholder: "HA 2026.12.1, integration 0.4.0"
+      placeholder: "HA 2026.12.1, integration 0.6.0"
     validations:
       required: true
   - type: dropdown
@@ -38,11 +38,13 @@ body:
       options:
         - label: The grill is discovered and set up
         - label: State, Grill Temperature and Time Remaining show correct values
-        - label: Preheating and Add food are shown at the right moments
+        - label: Igniting, Preheating, Add food and Done are shown at the right moments
+        - label: Probe temperatures and probe targets (manual and food/doneness preset) are correct
         - label: Changing the temperature during a cook works
         - label: Start Cook works
         - label: Stop Cook works
         - label: Cook modes on the grill display match Home Assistant
+        - label: The notifications blueprint sends its notifications
   - type: textarea
     id: results
     attributes:

@@ -254,7 +254,7 @@ async def test_done_after_probe_is_not_sent_twice(hass, setup):
 
 
 async def test_done_with_probe_preset_is_sent(hass, setup):
-    """With a food/doneness preset there is no target: "done" is sent."""
+    """With no known probe target (e.g. an unknown preset), "done" is sent."""
     sent = setup
     await step(hass, sensor__g_state="Cooking", sensor__g_left="3000", sensor__g_p1="50", sensor__g_p1_target="unknown")
     await step(hass, sensor__g_state="Done", sensor__g_left="0")

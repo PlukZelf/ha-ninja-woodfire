@@ -23,7 +23,7 @@ start_cook:
         number:
           min: 40
           max: 265
-          step: 5
+          step: 1
           unit_of_measurement: "°C"
     duration:
       required: true

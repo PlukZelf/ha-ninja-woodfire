@@ -31,7 +31,7 @@ Developed and tested with a **Ninja Woodfire Pro Connect XL**. Other Ninja Woodf
 
 ## Installation
 
-### Marketplace
+### Marketplace (Home Assistant 2026.11 and newer)
 
 1. **Settings → Marketplace**.
 2. Select **Add from link** (upper-right corner).
@@ -41,9 +41,13 @@ Developed and tested with a **Ninja Woodfire Pro Connect XL**. Other Ninja Woodf
 
 Adding a custom repository needs a GitHub connection; the Marketplace asks you to sign in to GitHub the first time.
 
-On Home Assistant 2026.10 or older, which has no Marketplace yet, add the same repository as a custom repository in HACS instead.
+### HACS (Home Assistant 2026.10 and older)
+
+Home Assistant 2026.10 and older has no Marketplace. In HACS, open **⋮ → Custom repositories**, add `https://github.com/PlukZelf/ha-ninja-woodfire` as type *Integration*, install **Ninja Woodfire** and restart Home Assistant.
 
 ### Manual
+
+Download `ninja_woodfire.zip` from the [latest release](https://github.com/PlukZelf/ha-ninja-woodfire/releases/latest) and extract it into `/config/custom_components/`, or copy the folder from a checkout of this repository:
 
 ```bash
 cp -r custom_components/ninja_woodfire /config/custom_components/
@@ -55,7 +59,7 @@ Then restart Home Assistant.
 
 1. Power on the grill and keep it within Bluetooth range.
 2. **Settings → Devices & Services → Add Integration**, search for **Ninja Woodfire**.
-3. The grill is usually discovered over Bluetooth automatically. If not, pick it from the list or enter its Bluetooth address manually (for example `AA:BB:CC:DD:EE:FF`).
+3. The grill is usually discovered over Bluetooth automatically. If not, pick it from the list of Bluetooth devices (its name starts with `NCEU`). When Home Assistant sees no Bluetooth devices at all, you can enter the grill's Bluetooth address instead (for example `AA:BB:CC:DD:EE:FF`).
 
 No pairing is needed.
 
@@ -173,12 +177,12 @@ After importing, create an automation from the blueprint and pick your grill and
 
 | Notification | Sent when |
 |---|---|
-| 🔥 Grill online | the grill comes online after being offline; tap it (or "Open grill") to go straight to the grill in Home Assistant. Not sent when Home Assistant restarts. Removed when the grill goes offline |
+| 🔥 Grill online | the grill comes online after being offline for at least a minute; tap it (or "Open grill") to go straight to the grill in Home Assistant. Not sent when Home Assistant restarts. Removed when the grill goes offline |
 | 🔥 Preheat ready / add food | the grill is at temperature and shows "add food"; the notification disappears when you open the lid |
 | 🔄 Turn food | a set part of the cook time has passed (default halfway) |
-| 🍽️ Food ready | a probe reaches its manual target, or the grill shows "done" at the end of the cook; works for timed and probe cooks without changing anything (a probe cook gives one notification, not two); the notification disappears when you open the lid |
+| 🍽️ Food ready | a probe reaches its target (a manual target or a food/doneness preset), or the grill shows "done" at the end of the cook; works for timed and probe cooks without changing anything (a probe cook gives one notification, not two); the notification disappears when you open the lid |
 
-Tapping any of the notifications opens the grill's device page. Each notification has its own collapsed section with its title and message (for example to translate them into your own language) and, for Turn food, when to turn.
+Tapping any of the notifications opens the grill's device page. The automation is listed under **Related** on that page. Each notification has its own collapsed section with its title and message (for example to translate them into your own language) and, for Turn food, when to turn.
 
 Stopping a cook yourself does not send a "food ready" notification.
 
@@ -188,14 +192,15 @@ Stopping a cook yourself does not send a "food ready" notification.
 
 - The Grill Temperature sensor follows the cooking temperature in the Grill mode, but in some other modes (for example Roast) it stays well below the target even when the grill reports it is at temperature. What exactly it measures is still being investigated.
 - For a food and doneness preset the target temperature comes from the grill's preset table (Beef, Chicken, Pork, Fish, Lamb; European temperatures). A preset that is not in that table leaves Probe Target empty.
-- Probe settings (target temperature, doneness) cannot be set from Home Assistant.
+- Probe targets and food/doneness presets can only be chosen on the grill when you start a cook, not from Home Assistant.
+- The grill cannot be switched on from Home Assistant. A switched-off grill sends no broadcasts and accepts no connections.
 - Error codes and the "turn food" message have not been found in the grill's broadcast yet. The Turn food notification therefore uses a part of the cook time.
 - Air Crisp and Broil exist in the Ninja app but not on the Woodfire Pro Connect XL, so they are not offered.
 - Target Temperature is set in °C. The temperature sensors are shown in the unit set in Home Assistant.
 
 ## Development
 
-Layout of the integration in `custom_components/ninja_woodfire/`:
+See [ARCHITECTURE.md](ARCHITECTURE.md) for how the pieces fit together. Layout of the integration in `custom_components/ninja_woodfire/`:
 
 ```
 __init__.py           Setup, teardown and the start_cook action
@@ -205,6 +210,7 @@ bluetooth.py          Bluetooth advertisement listener
 crypto.py, advert*.py Decoding of the grill's broadcasts
 control.py            Cook plan and Bluetooth commands
 gatt_crypto.py        Command message encoding
+entity.py             Shared base of the control entities
 protocol.py           Shared state types
 sensor.py, binary_sensor.py, number.py, select.py, switch.py, button.py
                       Entities

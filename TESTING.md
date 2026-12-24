@@ -10,9 +10,10 @@ The plan covers everything the integration currently does:
 
 - installation, upgrade and setup (Bluetooth discovery and manual address);
 - monitoring from the grill's Bluetooth broadcasts (sensors and binary sensors);
-- control over a short Bluetooth connection (Cook Mode, Target Temperature, Cook Time, Woodfire, Start Cook, Stop Cook);
+- control over a short Bluetooth connection (Cook Mode, Grill Level, Target Temperature, Cook Time, Woodfire, Start Cook, Stop Cook);
 - the `ninja_woodfire.start_cook` action;
 - the Connect switch, the passive-scanning Repair issue and diagnostics;
+- the notifications blueprint;
 - behaviour when the grill is switched off, out of range or Home Assistant restarts.
 
 ### What you need
@@ -22,7 +23,7 @@ The plan covers everything the integration currently does:
 - A Bluetooth adapter in range of the grill that uses **active scanning** and can **make connections**: built-in, a USB dongle, or an ESPHome Bluetooth proxy with `bluetooth_proxy: active: true`.
 - The **Ninja app closed** on every phone near the grill (force-close it, or switch off Bluetooth on the phone). The app can hold the grill's Bluetooth connection, and then commands from Home Assistant time out.
 - Food-safe conditions: several tests light the grill. Use low temperatures and short cook times where possible, and never leave a lit grill unattended.
-- For some tests: a second grill (ERR/ACT tests with multiple grills) and the grill's temperature probes. Skip a test if you lack the hardware, and mark it *skipped*.
+- For some tests: a second grill (DISC-5, ACT-8), the grill's temperature probes, and a phone with the Home Assistant Companion app (NOTIF tests). Skip a test if you lack the hardware, and mark it *skipped*.
 
 In this document the grill's Bluetooth address is written as `AA:BB:CC:DD:EE:FF`, and entity IDs assume the device is named "Ninja Woodfire" (for example `sensor.ninja_woodfire_grill_temperature`). Do not post your grill's real Bluetooth address, its Bluetooth name or its serial number in public test reports.
 
@@ -33,12 +34,12 @@ In this document the grill's Bluetooth address is written as `AA:BB:CC:DD:EE:FF`
 | State | `sensor.ninja_woodfire_state` | Sensor (enum: Off, Idle, Igniting, Preheating, Add food, Cooking, Done) |
 | Preheat Progress | `sensor.ninja_woodfire_preheat_progress` | Sensor, % |
 | Lid | `binary_sensor.ninja_woodfire_lid` | Binary sensor (opening) |
-| Grill Temperature | `sensor.ninja_woodfire_grill_temperature` | Sensor, °C |
+| Grill Temperature | `sensor.ninja_woodfire_grill_temperature` | Sensor, temperature (reported in °F, shown in your unit) |
 | Time Remaining | `sensor.ninja_woodfire_time_remaining` | Sensor, duration |
 | Probe 1 Temperature | `sensor.ninja_woodfire_probe_1_temperature` | Sensor, °C |
-| Probe 1 Target | `sensor.ninja_woodfire_probe_1_target` | Sensor, °C |
+| Probe 1 Target | `sensor.ninja_woodfire_probe_1_target` | Sensor, °C, attribute `preset` |
 | Probe 2 Temperature | `sensor.ninja_woodfire_probe_2_temperature` | Sensor, °C |
-| Probe 2 Target | `sensor.ninja_woodfire_probe_2_target` | Sensor, °C |
+| Probe 2 Target | `sensor.ninja_woodfire_probe_2_target` | Sensor, °C, attribute `preset` |
 | Connected | `binary_sensor.ninja_woodfire_connected` | Binary sensor (connectivity) |
 | Probe 1 Connected | `binary_sensor.ninja_woodfire_probe_1_connected` | Binary sensor (plug) |
 | Probe 2 Connected | `binary_sensor.ninja_woodfire_probe_2_connected` | Binary sensor (plug) |
@@ -98,11 +99,11 @@ All tests must pass before a release.
 
 | File | What it covers |
 |---|---|
-| `tests/test_advert.py` | Decryption of the two broadcast halves against known test vectors; rejection of halves with the wrong length; building a complete grill state (mode, temperatures, timer, probes) from a pair of halves. |
+| `tests/test_advert.py` | Decryption of the two broadcast halves against known test vectors; rejection of halves with the wrong length; building a complete grill state (mode, temperatures, timer, probes) from a pair of halves; looking up probe food/doneness presets. |
 | `tests/test_control.py` | The control logic, with the Bluetooth command replaced by a recorder: changes while idle only update the cook plan and send nothing; Start Cook sends the plan; explicit start values override the plan; the limits of each cook mode (temperature range and steps, Grill levels, Smoke's cold setting, cook time) and refusals outside them; a mode change moves temperature and time into the new range; Smoke always uses woodfire; Air Crisp and Broil are refused; Start is refused while cooking; a change while cooking keeps the other settings and the time left; woodfire of a running cook comes from the grill and cannot be changed; all cook phases count as cooking and `Done` as idle; Stop sends the stop command and is refused while idle. |
 | `tests/test_gatt_crypto.py` | Command message encoding, using a fake address: key derivation is deterministic; parsing of a Bluetooth address; reading the counter from the grill's connection message and rejecting foreign or short messages; the cook command carries the counter, mode, temperature, time and woodfire fields; the authentication message fields; random parts differ for every message. |
-| `tests/test_integration.py` | The integration in a running Home Assistant with a simulated grill. Setup: discovery, other devices ignored, already configured, manual address, renaming keeps the Connect setting, all entities created, obsolete entities removed, removing and adding the integration again, unloading. Monitoring: every cook phase (Idle, Preheating, Add food, Cooking), lid, grill temperature in °F converted, probes, Off when the grill goes out of range. Connect switch, the passive-scanning Repair issue, the diagnostics download. Control through the entities: the idle cook plan, changes during a cook, Start and Stop, refusals with an error message, Woodfire refused during a cook and unavailable for a cook started on the grill, a failing Bluetooth command. The `start_cook` action: plain, with `device_id`, invalid values, refused while cooking. |
-| `tests/test_blueprint_automations.py` | The notification blueprint as real automations on a simulated grill: grill online (with a link to the grill's device page) after being offline but not after a restart, add food sent and cleared when the lid opens, turn food at the chosen moment, food ready on the timer or per probe and cleared when the lid opens, nothing for deselected notifications, and no notification when you stop the cook yourself. |
+| `tests/test_integration.py` | The integration in a running Home Assistant with a simulated grill. Setup: discovery, other devices ignored, already configured, manual address, renaming keeps the Connect setting, all entities created, obsolete entities removed, removing and adding the integration again, unloading. Monitoring: every cook phase (Idle, Igniting, Preheating, Add food, Cooking, Done), lid, Grill HI target, number limits per mode, grill temperature in °F converted, probes with manual targets and presets (and an unknown preset), Off when the grill goes out of range. Connect switch, the passive-scanning Repair issue, the diagnostics download. Control through the entities: the idle cook plan, changes during a cook, Start and Stop, refusals with an error message, Woodfire refused during a cook and unavailable for a cook started on the grill, a failing Bluetooth command. The `start_cook` action: plain, with `device_id`, invalid values, refused while cooking. |
+| `tests/test_blueprint_automations.py` | The notification blueprint as real automations on a simulated grill: grill online (with a link to the grill's device page) after being offline but not after a restart, add food sent and cleared when the lid opens, turn food at the chosen moment, food ready on "done" or per probe (one notification for a probe cook, not two) and cleared when the lid opens, every notification opens the device page, nothing for deselected notifications, no notification when you stop the cook yourself, and the automation is related to the grill's device. |
 | `tests/test_blueprints.py` | The notification blueprint is the only one present, is a valid Home Assistant blueprint with every input it uses declared, and has all notifications on by default. |
 | `tests/test_diagnostics.py` | Diagnostics never contain the grill's Bluetooth address. |
 
@@ -115,7 +116,7 @@ General preconditions, unless a test says otherwise:
 - The integration is installed and set up for one grill.
 - The grill is switched on and within range of the Bluetooth adapter.
 - The Ninja app is closed.
-- **Idle** means the grill is switched on with no cook running (State = `Idle`). **Cooking** means a cook is running: State is `Igniting`, `Preheating`, `Add food` or `Cooking`. The controls treat all three the same.
+- **Idle** means the grill is switched on with no cook running (State = `Idle`). **Cooking** means a cook is running: State is `Igniting`, `Preheating`, `Add food` or `Cooking`. The controls treat all four the same. `Done` counts as idle.
 
 Each command from Home Assistant takes a few seconds (connect, send, disconnect). Allow up to about 20 seconds before judging a result, and up to about 30 seconds for sensors to follow.
 
@@ -159,7 +160,7 @@ Each command from Home Assistant takes a few seconds (connect, send, disconnect)
 
 **INST-5 — Upgrade from an older version removes obsolete entities**
 
-- Preconditions: An older version is installed and set up that still had entities such as Cook Mode (sensor), Oven Target Temperature, Time Set, Cook Progress, Preheat Progress, Probe 2 Temperature, Error Code, Lid Open, Wood Fire, Cooking, Preheating, or the "Local control (experimental)" switch.
+- Preconditions: An older version is installed and set up that still had entities such as Cook Mode (sensor), Oven Target Temperature, Time Set, Cook Progress, Error Code, Wood Fire, Cooking, Preheating (binary sensor), or the "Local control (experimental)" switch.
 - Steps:
   1. Note the entities of the device.
   2. Install the new version (any method) and restart Home Assistant.
@@ -216,7 +217,7 @@ Each command from Home Assistant takes a few seconds (connect, send, disconnect)
 
 - Preconditions: Grill set up.
 - Steps: **Settings → Devices & Services → Ninja Woodfire → Configure**. The dialog shows the device address. Change **Name** and submit. Then check the Connect switch state, and reload the integration.
-- Expected: The dialog saves without error. Record whether the device name, entity names and the Connect switch state change. To rename the device reliably, use the device page (pencil icon) in Home Assistant.
+- Expected: The dialog saves without error and the integration reloads with the new name, without a restart. The Connect switch keeps its state. Entity IDs do not change. Record what happens to the device name. You can also rename the device on its device page (pencil icon).
 
 **DISC-7 — Passive-scanning Repair issue**
 
@@ -629,7 +630,7 @@ Run these from **Developer tools → Actions** in YAML mode.
 
 - Preconditions: Grill on and in range.
 - Steps: **Settings → Devices & Services → Ninja Woodfire → ⋮ → Download diagnostics**.
-- Expected: A JSON file downloads containing `connect_enabled`, `recently_seen`, `connected`, the raw and decoded broadcast data (`raw_encrypted_hex`, `decoded_plaintext_hex`, `decoded_fields`) and a `parsed` block with cook mode, temperatures, times and probe data that match the entities. The integration's own data block does not include the grill's Bluetooth address; still check the whole file before sharing it publicly.
+- Expected: A JSON file downloads containing `connect_enabled`, `recently_seen`, `connected`, the decoded broadcast data (`raw_encrypted_len`, `decoded_plaintext_hex` with the address bytes masked as `**`, `decoded_fields`) and a `parsed` block with cook mode, temperatures, times and probe data that match the entities. The integration's own data block does not include the grill's Bluetooth address; still check the whole file before sharing it publicly.
 
 **DIAG-2 — Diagnostics while the grill is off**
 
@@ -652,7 +653,7 @@ Run these from **Developer tools → Actions** in YAML mode.
 
 - Preconditions: Cook running.
 - Steps: Restart Home Assistant. Do not touch the grill.
-- Expected: The cook continues on the grill. After the restart, within about 30 seconds State is `Cooking`, Grill Temperature and Time Remaining show live values and the controls show the running cook. Woodfire is *unknown* (the remembered value is lost on restart). Stop Cook works.
+- Expected: The cook continues on the grill. After the restart, within about 30 seconds State is `Cooking`, Grill Temperature and Time Remaining show live values and the controls show the running cook, including Woodfire. Stop Cook works.
 
 **ROB-3 — Out of range and back**
 
@@ -679,6 +680,49 @@ Run these from **Developer tools → Actions** in YAML mode.
 - Steps: Restart the Bluetooth adapter (unplug a USB dongle, or restart the ESPHome proxy).
 - Expected: Entities go to `Off` / unavailable while the adapter is gone and recover by themselves when it is back.
 
+### 3.13 Notifications blueprint (NOTIF)
+
+Preconditions for all NOTIF tests: the blueprint from the README is imported, and one automation is created from it with your grill and a phone with the Home Assistant Companion app; all notifications are ticked.
+
+**NOTIF-1 — Import and related device**
+
+- Steps: Import the blueprint with the button in the README. Create the automation. Open the grill's device page.
+- Expected: Import works without errors. The automation is listed under *Related* (or in the automations card) on the grill's device page.
+
+**NOTIF-2 — Grill online**
+
+- Steps:
+  1. With the grill switched off for at least a minute, switch it on.
+  2. Tap the notification (or its *Open grill* button).
+  3. Switch the grill off again.
+  4. Restart Home Assistant while the grill is on.
+- Expected: Step 1: a "Grill is online" notification arrives. Step 2: the grill's device page opens. Step 3: the notification is removed. Step 4: no notification.
+
+**NOTIF-3 — Preheat ready / add food**
+
+- Steps: Start a cook that preheats (for example Roast). Wait for "add food", then open the lid.
+- Expected: A notification arrives when State becomes `Add food` and is removed when you open the lid. Tapping it opens the grill's device page.
+
+**NOTIF-4 — Turn food**
+
+- Steps: Start a short timed cook (for example Roast, 4 minutes) and let it run.
+- Expected: A turn-food notification arrives when half of the cook time has passed (the default).
+
+**NOTIF-5 — Food ready (timer)**
+
+- Steps: Let a timed cook without a probe target run to the end, then open the lid.
+- Expected: A food-ready notification arrives when State becomes `Done`, and is removed when you open the lid.
+
+**NOTIF-6 — Food ready (probe)**
+
+- Steps: Start a probe cook, once with a manual probe target and once with a food/doneness preset. Let the probe reach its target and the grill finish.
+- Expected: In both cases one food-ready notification (with "(probe 1)" in the message) arrives when the probe reaches Probe 1 Target; no second notification when the grill shows "done".
+
+**NOTIF-7 — Stopped cook**
+
+- Steps: Start a cook and press Stop Cook (or stop it on the grill).
+- Expected: No food-ready notification.
+
 ## 4. Results checklist
 
 Report header: integration version ____ · Home Assistant version ____ · installation method ____ · Bluetooth adapter ____ (scanning mode ____) · grill model ____ · date ____
@@ -702,7 +746,8 @@ Report header: integration version ____ · Home Assistant version ____ · instal
 | DISC-8 | Repair fixed by active scanning | | |
 | DISC-9 | Repair cleared by Connect off | | |
 | MON-1 | State Idle | | |
-| MON-2 | State Preheating / Add food / Cooking | | |
+| MON-2 | State Preheating / Add food / Cooking / Done | | |
+| MON-2a | State Igniting | | |
 | MON-2b | Lid | | |
 | MON-3 | State Off | | |
 | MON-4 | Grill Temperature | | |
@@ -720,14 +765,15 @@ Report header: integration version ____ · Home Assistant version ____ · instal
 | IDLE-1 | Defaults | | |
 | IDLE-2 | Idle changes send nothing | | |
 | IDLE-3 | Start Cook sends plan | | |
-| IDLE-4 | 8 modes on grill display | | |
+| IDLE-4 | 6 modes on grill display | | |
 | IDLE-5 | Plan kept between cooks | | |
 | IDLE-6 | Defaults after restart | | |
 | IDLE-7 | Number limits | | |
 | CTRL-1 | Change temperature mid-cook | | |
 | CTRL-2 | Change cook time mid-cook | | |
-| CTRL-3 | Change woodfire mid-cook | | |
+| CTRL-3 | Woodfire mid-cook refused | | |
 | CTRL-4 | Change mode mid-cook | | |
+| CTRL-4b | Grill Level mid-cook | | |
 | CTRL-5 | Change grill-started cook | | |
 | CTRL-6 | Rapid successive changes | | |
 | CTRL-7 | Error display | | |
@@ -749,8 +795,8 @@ Report header: integration version ____ · Home Assistant version ____ · instal
 | ACT-8 | Multiple grills | | |
 | ACT-9 | No grill loaded | | |
 | ACT-10 | Automation | | |
-| LIM-1 | Woodfire memory | | |
-| LIM-2 | Per-mode temperature limits | | |
+| LIM-1 | Woodfire of a grill-started cook | | |
+| LIM-2 | Air Crisp and Broil not offered | | |
 | LIM-3 | °C / unit conversion | | |
 | DIAG-1 | Download diagnostics | | |
 | DIAG-2 | Diagnostics while off | | |
@@ -760,3 +806,10 @@ Report header: integration version ____ · Home Assistant version ____ · instal
 | ROB-4 | Weak signal | | |
 | ROB-5 | Reload and remove | | |
 | ROB-6 | Adapter restart | | |
+| NOTIF-1 | Import and related device | | |
+| NOTIF-2 | Grill online | | |
+| NOTIF-3 | Preheat ready / add food | | |
+| NOTIF-4 | Turn food | | |
+| NOTIF-5 | Food ready (timer) | | |
+| NOTIF-6 | Food ready (probe) | | |
+| NOTIF-7 | Stopped cook | | |

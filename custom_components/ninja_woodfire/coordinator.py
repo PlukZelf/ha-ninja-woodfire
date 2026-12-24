@@ -89,9 +89,8 @@ class NinjaWoodfireCoordinator(DataUpdateCoordinator[NinjaState]):
     def is_connected(self) -> bool:
         """Whether the grill is currently considered connected.
 
-        A powered-off grill is still visible in BLE advertisements in some cases,
-        but it should not be reported as connected. The power-state text from the
-        protocol is therefore treated as authoritative for the connectivity flag.
+        Connected means the Connect switch is on and a complete broadcast
+        was received recently (the grill sends none when it is off).
         """
         if not self._connect_enabled:
             return False

@@ -39,14 +39,19 @@ issue template. Results are useful even when only part of the plan works.
 
 ## Development setup
 
-Requirements: Python 3.13 or newer.
+Requirements: Python 3.13 or newer. The tests run a real Home Assistant with a
+simulated grill, using Home Assistant's test harness for custom integrations.
 
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
-pip install homeassistant pycryptodome pytest pytest-asyncio
-PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 pytest tests/ -v
+pip install pytest-homeassistant-custom-component pycryptodome
+# plus the requirements of Home Assistant's bluetooth integration;
+# .github/workflows/validate.yml shows how CI collects and installs them
+pytest tests/ -v
 ```
+
+See [TESTING.md](TESTING.md#2-automated-tests) for what the tests cover.
 
 Read [ARCHITECTURE.md](ARCHITECTURE.md) for how the pieces fit together.
 
@@ -55,7 +60,8 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) for how the pieces fit together.
 1. Keep changes small and focused; one topic per pull request.
 2. Add or update tests in `tests/` for every behaviour change.
 3. Update [README.md](README.md), [TESTING.md](TESTING.md) and
-   [CHANGELOG.md](CHANGELOG.md) (under *Unreleased*) when behaviour changes.
+   [CHANGELOG.md](CHANGELOG.md) (in an *Unreleased* section at the top; add
+   it if it is not there) when behaviour changes.
 4. The **Validate** workflow runs the tests on every pull request; it must pass.
 5. Never commit personal identifiers: device MAC addresses, Bluetooth names
    that contain them, serial numbers, account data or home network details.
@@ -81,7 +87,11 @@ docs: update README
 
 ## Blueprints
 
-The notification blueprints live in `blueprints/automation/ninja_woodfire/`.
-`tests/test_blueprints.py` validates them against Home Assistant's blueprint
-schema. Keep the input names stable, so users can re-import a new version
-without recreating their automations.
+The notification blueprint lives in
+`blueprints/automation/ninja_woodfire/grill_notifications.yaml`. The blueprint
+finds the grill's entities by device class and name, so keep entity names and
+device classes stable or update the blueprint with them.
+`tests/test_blueprints.py` validates it against Home Assistant's blueprint
+schema, and `tests/test_blueprint_automations.py` runs it as real automations
+on a simulated grill. Keep the input names stable, so users can re-import a new
+version without recreating their automations.

@@ -6,53 +6,97 @@ over Bluetooth Low Energy only. There is no cloud and no Ninja account.
 ## Two paths
 
 **Monitoring (always on, no connection).** The grill continuously broadcasts
-its state in Bluetooth advertisements. Home Assistant receives them passively,
-the integration decrypts and decodes them, and updates the entities. Nothing is
+its state in Bluetooth advertisements. Home Assistant receives them, the
+integration decrypts and decodes them, and updates the entities. Nothing is
 sent to the grill.
 
-**Control (on demand, short connection).** When you change a setting or press
-Start/Stop, the integration opens a Bluetooth connection to the grill, sends one
-encrypted cook command, and disconnects. This takes a few seconds.
+**Control (on demand, short connection).** When you change a setting during a
+cook or press Start/Stop, the integration opens a Bluetooth connection to the
+grill, sends one encrypted cook command, and disconnects. This takes a few
+seconds.
 
 ## Data flow
 
 ```text
 Monitoring
-  grill advertisement (two manufacturer-data payloads)
-    -> bluetooth.py      advertisement callback
+  grill advertisement (two manufacturer-data payloads, company id 0x0C4F)
+    -> bluetooth.py      advertisement callback, pairs the two payloads
     -> crypto.py         decrypt each payload
     -> advert_decode.py  unpack bit fields
-    -> advert.py         map to NinjaState
+    -> advert.py         map to NinjaState (state, temperatures, timer, probes)
     -> coordinator.py    keeps the latest state, tracks presence
-    -> sensor.py, binary_sensor.py
+    -> sensor.py, binary_sensor.py, and the control entities' displayed values
 
 Control
   select / number / switch / button / start_cook action
     -> control.py        cook plan (idle) or live adjustment (cooking)
-    -> gatt_crypto.py    build and encrypt the cook command
-    -> Bluetooth connection: subscribe, authenticate, send, disconnect
+    -> gatt_crypto.py    build and encrypt the messages
+    -> short GATT connection (see "Command cycle")
 ```
 
-## Control behaviour
+## Monitoring details
 
-All control actions use the same cook command (mode, temperature, time,
-woodfire).
+- The grill splits each status update over the advertisement (20-byte payload)
+  and the scan response (23-byte payload). The scan response only reaches
+  adapters that scan **actively**. The coordinator pairs the two halves that
+  arrive within a few seconds of each other. After 30 unpaired 20-byte halves
+  in a row it raises a Repair issue (`passive_scanning_<address>`) explaining
+  how to enable active scanning; the issue is removed after the next complete
+  broadcast.
+- Home Assistant's Bluetooth stack merges manufacturer data per company id, so
+  the payloads are read from the raw advertisement data (`service_info.raw`),
+  with `manufacturer_data` only as a fallback.
+- Presence is advertisement recency: the grill counts as on and in range while
+  a complete broadcast was decoded in the last 25 seconds. A heartbeat every
+  10 seconds re-evaluates this. The Connected binary sensor, State `Off` and
+  the availability of the control entities follow from it.
+- The Connect switch stops and starts listening to the grill.
 
-- **Cooking**: a change is sent straight away; the other values are taken from
-  the grill's current state.
-- **Idle**: changes only update an in-memory cook plan. Start Cook (or the
-  `ninja_woodfire.start_cook` action) sends it.
-- **Stop Cook** sends the grill's stop command.
+## Control
 
-The broadcast does not include the woodfire setting, so `control.py` remembers
-what Home Assistant last sent.
+All control actions send the same cook command: mode, target temperature,
+duration and woodfire.
+
+- **Cooking** (State is Igniting, Preheating, Add food or Cooking): a change is
+  sent straight away; the other values are taken from the grill's broadcast,
+  including woodfire. A duration change sets a new countdown; other changes
+  send the time that is left, so the timer does not restart.
+- **Idle** (including Done): changes only update an in-memory cook plan.
+  Start Cook (or the `ninja_woodfire.start_cook` action) sends it. The plan
+  resets to Grill LO, 30 minutes, woodfire off when Home Assistant restarts.
+- **Stop Cook** sends the stop command of the official app: mode 1,
+  temperature 0, duration 0. Mode 1 is also Grill, so stop is a separate code
+  path, not recognised by its mode.
+
+### Command cycle
+
+1. Connect to the grill (needs an adapter that can make connections).
+2. Subscribe to its notify and indicate characteristics.
+3. Write the authentication message.
+4. The grill broadcasts a message whose header carries a fresh counter.
+5. Write the cook command, echoing that counter.
+6. Disconnect.
+
+All key material is derived from the grill's Bluetooth address. One cycle runs
+at a time per grill (a lock), with a 20-second timeout for the whole cycle.
+
+## Validation
+
+- Values are checked against the limits of the grill's own panel for each mode
+  (`const.MODE_LIMITS`: temperature range and step, Grill levels, cook time,
+  Smoke always with woodfire) before anything is sent. A mode change moves the
+  temperature and time into the new mode's range.
+- A grill that is idle is never started by changing a setting; only Start Cook
+  or the `start_cook` action starts a cook.
+- Start is refused while cooking, Stop is refused while idle, and woodfire
+  cannot be changed during a cook (the grill itself refuses that too).
 
 ## Files
 
 ```text
 custom_components/ninja_woodfire/
   __init__.py        setup, teardown, start_cook action, registry cleanup
-  config_flow.py     Bluetooth discovery and manual address entry
+  config_flow.py     Bluetooth discovery, manual address entry, rename option
   coordinator.py     latest state, presence, passive-scanning repair issue
   bluetooth.py       advertisement listener
   crypto.py          advertisement decryption
@@ -60,18 +104,11 @@ custom_components/ninja_woodfire/
   advert.py          state mapping
   control.py         cook plan and command sending
   gatt_crypto.py     command encoding and encryption
+  const.py           cook modes, mode limits, probe presets
   entity.py          shared base for control entities
   protocol.py        state types
   sensor.py, binary_sensor.py, number.py, select.py, switch.py, button.py
-  diagnostics.py
+  diagnostics.py     diagnostics download (address masked)
   services.yaml, strings.json, translations/
   brand/             icons and logos
 ```
-
-## Safety
-
-- Settings are validated against fixed ranges before anything is sent
-  (temperature 40–260 °C, time 1–1440 minutes, known cook modes).
-- A grill that is idle is never started by changing a setting; only Start Cook
-  or the `start_cook` action starts a cook.
-- Start is refused while cooking, Stop is refused while idle.

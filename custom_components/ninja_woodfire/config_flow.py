@@ -3,7 +3,7 @@
 Supports:
 - Automatic discovery via HA Bluetooth integration (preferred).
 - Manual entry of a Bluetooth address as fallback.
-- Options flow: add or remove devices after initial setup.
+- Options flow: rename the grill after initial setup.
 
 Security:
 - Only devices with the Ninja service UUID and NCEU name pattern are shown.

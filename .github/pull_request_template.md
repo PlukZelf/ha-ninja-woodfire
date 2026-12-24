@@ -9,6 +9,6 @@
 ## Checklist
 
 - [ ] Tests added or updated, and `pytest tests/` passes
-- [ ] README, TESTING and CHANGELOG (under *Unreleased*) updated where behaviour changed
+- [ ] README, TESTING and CHANGELOG (*Unreleased* section) updated where behaviour changed
 - [ ] No personal identifiers: no MAC addresses, Bluetooth names, serial numbers, account or network details
 - [ ] No raw Bluetooth captures or proprietary vendor files
