@@ -748,6 +748,40 @@ Preconditions for all NOTIF tests: the blueprint from the README is imported, an
 - Steps: While the grill shows "done" (or "add food"), move it or the adapter out of range for a few minutes, then bring it back.
 - Expected: Only the "Grill is online" notification arrives; the "food ready" (or "add food") notification is not sent again.
 
+### 3.14 Dashboard card (CARD)
+
+Preconditions for all CARD tests: a dashboard with the card (`type: custom:ninja-woodfire-card`), the grill on and in range unless a step says otherwise. Check on a computer and on a phone.
+
+**CARD-1 — Add the card**
+
+- Steps: Edit a dashboard, **Add card**, search for *Ninja Woodfire*. Add it without options.
+- Expected: The card is listed and shows the grill: its name as title, the integration's icon, a status label. No resource had to be added.
+
+**CARD-2 — Light and dark**
+
+- Steps: Switch the Home Assistant theme between light and dark.
+- Expected: The card follows: cream with dark text in light, night blue with light text in dark, with the dark version of the icon. Orange for Start and the selected mode, blue for Stop and the probes.
+
+**CARD-3 — Idle settings**
+
+- Steps: Pick each cook mode with the buttons. In Grill, pick LO, MED, HI. Type a cook time and a temperature; use − and +. Switch woodfire on and off; pick Smoke.
+- Expected: Grill shows Grill level and no temperature; the other modes show Cook temperature. A typed value is taken on Enter or when leaving the field, and moved into the mode's range. Clicking a field selects its value (computer); tapping empties it with the old value as a hint, and leaving it empty keeps the old value (phone). Woodfire is off by default; with Smoke it is on and cannot be changed, and it is off again after leaving Smoke. Nothing is sent to the grill.
+
+**CARD-4 — Probe**
+
+- Steps: Plug in probe 1. Pick a preset, then Manual, then Off.
+- Expected: A probe tile appears with the probe temperature. With a preset or Manual, Cook time is replaced by "Cooking to the probe target, no timer"; with Manual a Target row with − and + appears. With Off, Cook time is back. Unplugged, the tile disappears.
+
+**CARD-5 — During a cook**
+
+- Steps: Start a cook from the card, with and without woodfire. Watch it through preheat, add food, cooking and done. Change the temperature and the mode during the cook. Stop it.
+- Expected: The ring shows igniting/preheating progress, "Ready" at add food, the time left during a timed cook (the probe temperature against its target during a probe cook), "Done" at the end. The status label and the line under the title follow the grill. Changes are sent straight away. Woodfire is not shown during the cook. Stop ends the cook.
+
+**CARD-6 — Off and out of range**
+
+- Steps: Switch the grill off (plugged in). Press Power on. Then take the grill out of range (or turn Connect off).
+- Expected: Off: only the Power on button and a short text. Power on switches the grill on and the controls come back. Out of range: only a message.
+
 ## 4. Results checklist
 
 Report header: integration version ____ · Home Assistant version ____ · installation method ____ · Bluetooth adapter ____ (scanning mode ____) · grill model ____ · date ____
@@ -841,3 +875,9 @@ Report header: integration version ____ · Home Assistant version ____ · instal
 | NOTIF-6 | Food ready (probe) | | |
 | NOTIF-7 | Stopped cook | | |
 | NOTIF-8 | Back in range, no repeat | | |
+| CARD-1 | Add the card | | |
+| CARD-2 | Light and dark | | |
+| CARD-3 | Idle settings | | |
+| CARD-4 | Probe | | |
+| CARD-5 | During a cook | | |
+| CARD-6 | Off and out of range | | |

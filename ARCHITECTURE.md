@@ -100,6 +100,17 @@ at a time per grill (a lock), with a 20-second timeout for the whole cycle.
 - Start is refused while cooking, Stop is refused while idle, and woodfire
   cannot be changed during a cook (the grill itself refuses that too).
 
+## Dashboard card
+
+`frontend.py` serves `frontend/ninja-woodfire-card.js` and the brand icons
+under `/ninja_woodfire/`, and loads the card on every dashboard (the version
+in its URL makes browsers fetch a new card after an update). The websocket
+command `ninja_woodfire/grills` returns each grill with its entities, keyed by
+the fixed key in their unique ID, so the card works whatever the entity IDs
+are. The card draws its own markup in a shadow root and only calls the
+standard services (`select.select_option`, `number.set_value`,
+`switch.turn_on/off`, `button.press`), so all checks stay in the integration.
+
 ## Files
 
 ```text
@@ -118,6 +129,8 @@ custom_components/ninja_woodfire/
   protocol.py        state types
   sensor.py, binary_sensor.py, number.py, select.py, switch.py, button.py
   diagnostics.py     diagnostics download (address masked)
+  frontend.py        serves the dashboard card, grills websocket command
+  frontend/          the dashboard card (ninja-woodfire-card.js)
   services.yaml, strings.json, translations/
   brand/             icons and logos
 ```

@@ -553,6 +553,12 @@ connectedToBluetooth / connectedToInternet / error
     blijft uitzenden én neemt commando's aan; het stopcommando zet hem aan
     (display aan, idle, geen cook) = knop Power On. Uitzetten via BLE kan
     niet (geen commando in de app; stop op een idle grill doet niets).
+- **Dashboardkaart** (`frontend.py` + `frontend/ninja-woodfire-card.js`):
+  eigen kaart in de stijl van het icoon, licht/donker volgens het HA-thema.
+  Vindt entiteiten via websocket `ninja_woodfire/grills` op de vaste key in de
+  unique_id (nooit op entity-ID-prefix). Gebruikt alleen standaard services.
+  Tekent niet opnieuw terwijl een invoerveld/lijst focus heeft. Teksten in de
+  kaart: Engels.
 - `commands.py`, `grillcore_native.py`, de map `lib/`: blijven verwijderd
   (waren voor een oude GATT-connect-aanpak). Niet opnieuw aanmaken.
 
