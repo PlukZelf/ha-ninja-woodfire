@@ -1,5 +1,7 @@
 """Constants for the Ninja Woodfire integration."""
 
+from dataclasses import dataclass
+
 DOMAIN = "ninja_woodfire"
 
 # Advertised name prefix
@@ -25,7 +27,8 @@ CONTROL_COUNTER_TIMEOUT = 6.0   # seconds to wait for the challenge broadcast
 CONTROL_CONNECT_TIMEOUT = 20.0  # seconds for the whole connect+command cycle
 
 # Cook modes by the grill's own number (used in commands and in the advert
-# header). Derived from the official app's mode translation table.
+# header). Derived from the official app's mode translation table; Air Crisp
+# and Broil exist in the app but not on the Woodfire Pro Connect XL.
 COOK_MODES: dict[int, str] = {
     1: "Grill",
     2: "Smoke",
@@ -36,16 +39,59 @@ COOK_MODES: dict[int, str] = {
     7: "Dehydrate",
     8: "Reheat",
 }
-# Slugs for the start_cook action.
+
+
+@dataclass(frozen=True)
+class ModeLimits:
+    """What the grill's own panel allows for a cook mode (measured live)."""
+
+    temp_min: int
+    temp_max: int
+    temp_step: int
+    minutes_min: int
+    minutes_max: int
+    # Smoke always uses woodfire; the grill does not allow turning it off.
+    woodfire_always: bool = False
+    # Grill has three levels instead of a free temperature.
+    levels: dict[str, int] | None = None
+
+    def fit_temp(self, celsius: int) -> int:
+        """Nearest temperature the grill allows in this mode."""
+        if self.levels:
+            return min(self.levels.values(), key=lambda t: abs(t - celsius))
+        celsius = max(self.temp_min, min(self.temp_max, celsius))
+        steps = round((celsius - self.temp_min) / self.temp_step)
+        return min(self.temp_max, self.temp_min + steps * self.temp_step)
+
+    def fit_minutes(self, minutes: int) -> int:
+        return max(self.minutes_min, min(self.minutes_max, minutes))
+
+    def temp_allowed(self, celsius: int) -> bool:
+        return self.fit_temp(celsius) == celsius
+
+
+# The modes of the Woodfire Pro Connect XL, with the limits of its panel.
+MODE_LIMITS: dict[int, ModeLimits] = {
+    1: ModeLimits(204, 265, 1, 1, 60, levels={"LO": 204, "MED": 235, "HI": 265}),
+    2: ModeLimits(55, 210, 5, 10, 720, woodfire_always=True),  # 55 = "CLD"
+    4: ModeLimits(120, 210, 10, 1, 240),
+    5: ModeLimits(120, 220, 5, 1, 240),
+    7: ModeLimits(40, 90, 5, 10, 720),
+    8: ModeLimits(130, 210, 5, 1, 60),
+}
+GRILL_MODE = 1
+GRILL_LEVELS = MODE_LIMITS[GRILL_MODE].levels
+
+# Slugs for the start_cook action (supported modes only).
 COOK_MODE_SLUGS: dict[str, int] = {
-    name.lower().replace(" ", "_"): number for number, name in COOK_MODES.items()
+    COOK_MODES[number].lower().replace(" ", "_"): number for number in MODE_LIMITS
 }
 # The app ends a cook by sending mode 1 with temperature 0 and duration 0.
 STOP_MODE = 1
 
 # Cook plan defaults (used by "Start cook" until changed).
 DEFAULT_PLAN_MODE = 1  # Grill
-DEFAULT_PLAN_TEMP_C = 200
+DEFAULT_PLAN_TEMP_C = 204  # Grill LO
 DEFAULT_PLAN_MINUTES = 30
 
 # Heartbeat interval (seconds): how often the coordinator re-evaluates the

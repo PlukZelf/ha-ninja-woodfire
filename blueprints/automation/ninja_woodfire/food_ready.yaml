@@ -1,11 +1,12 @@
 blueprint:
   name: Ninja Woodfire – food ready
   description: >-
-    Sends a notification when the food is ready: either when the cook timer
-    runs out, or when a probe reaches its target temperature. Stopping a cook
-    yourself does not send a notification. The notification is removed again
-    when you open the lid. Probe 2 works once its temperature
-    is available in the integration (only its target is today).
+    Sends a notification when the food is ready: when the grill shows "done"
+    at the end of the cook, or when a probe reaches its target temperature.
+    Stopping a cook yourself does not send a notification. The notification
+    is removed again when you open the lid. The probe option needs a manual
+    probe target; for a food/doneness preset the grill does not broadcast
+    the target, so use "the grill shows done".
   domain: automation
   source_url: https://github.com/PlukZelf/ha-ninja-woodfire/blob/main/blueprints/automation/ninja_woodfire/food_ready.yaml
   input:
@@ -22,7 +23,7 @@ blueprint:
       selector:
         select:
           options:
-            - label: The cook timer runs out
+            - label: The grill shows "done" (end of the cook)
               value: timer
             - label: A probe reaches its target temperature
               value: probe
@@ -51,12 +52,12 @@ trigger_variables:
   ready_on: !input ready_on
 
 triggers:
-  # The last seconds of the cook timer.
+  # The grill shows "done" (only at the end of a cook, not after a stop).
   - trigger: template
     id: timer
     value_template: >-
-      {% set ents = expand(device_entities(grill)) %}{% set state = ents | selectattr('domain', 'eq', 'sensor') | selectattr('attributes.device_class', 'eq', 'enum') | map(attribute='state') | first | default('') %}{% set left = ents | selectattr('domain', 'eq', 'sensor') | selectattr('attributes.device_class', 'eq', 'duration') | map(attribute='state') | first | default('') | float(-1) %}
-      {{ ready_on == 'timer' and state == 'Cooking' and 0 <= left <= 5 }}
+      {% set ents = expand(device_entities(grill)) %}{% set state = ents | selectattr('domain', 'eq', 'sensor') | selectattr('attributes.device_class', 'eq', 'enum') | map(attribute='state') | first | default('') %}
+      {{ ready_on == 'timer' and state == 'Done' }}
   # A probe reaches its target.
   - trigger: template
     id: probe 1

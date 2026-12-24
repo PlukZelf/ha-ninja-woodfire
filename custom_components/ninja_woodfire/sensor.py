@@ -11,7 +11,7 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import UnitOfTemperature, UnitOfTime
+from homeassistant.const import PERCENTAGE, UnitOfTemperature, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -23,7 +23,7 @@ from .protocol import NinjaState
 
 
 
-STATE_OPTIONS = ["Off", "Idle", "Preheating", "Add food", "Cooking"]
+STATE_OPTIONS = ["Off", "Idle", "Igniting", "Preheating", "Add food", "Cooking", "Done"]
 
 @dataclass(frozen=True, kw_only=True)
 class NinjaSensorDescription(SensorEntityDescription):
@@ -38,6 +38,14 @@ SENSOR_DESCRIPTIONS: tuple[NinjaSensorDescription, ...] = (
         options=STATE_OPTIONS,
         value_fn=lambda s: s.state if s.state in STATE_OPTIONS else None,
         icon="mdi:grill",
+    ),
+    NinjaSensorDescription(
+        key="preheat_progress",
+        name="Preheat Progress",
+        # Igniting the woodfire and preheating: the 8 dots on the display.
+        native_unit_of_measurement=PERCENTAGE,
+        icon="mdi:progress-clock",
+        value_fn=lambda s: s.progress,
     ),
     NinjaSensorDescription(
         key="oven_current_temp",
@@ -72,6 +80,14 @@ SENSOR_DESCRIPTIONS: tuple[NinjaSensorDescription, ...] = (
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         device_class=SensorDeviceClass.TEMPERATURE,
         value_fn=lambda s: s.probe1.desired_temp_c if s.probe1.active else None,
+    ),
+    NinjaSensorDescription(
+        key="probe2_temp",
+        name="Probe 2 Temperature",
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        device_class=SensorDeviceClass.TEMPERATURE,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda s: s.probe2.current_temp_c if s.probe2.plugged_in else None,
     ),
     NinjaSensorDescription(
         key="probe2_target",

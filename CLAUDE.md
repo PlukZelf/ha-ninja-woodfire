@@ -488,27 +488,50 @@ connectedToBluetooth / connectedToInternet / error
   - **Stop** = het app-stopcommando: mode 1, temp 0, seconds 0 (uit
     `extStopCook`). Let op: mode 1 is óók Grill — stop wordt expliciet
     onderscheiden (`stop=True`), niet aan de mode herkend.
-  - Woodfire zit niet in de broadcast: `control` onthoudt wat HA het laatst
-    stuurde (vergeten na >60 s idle).
-- Entiteiten: `select.py` (Cook Mode), `number.py` (Target Temperature, Cook
-  Time), `switch.py` (Woodfire + Connect-scantoggle), `button.py` (Start/Stop
-  Cook), sensors (State afgeleid uit mode: Off/Idle/Cooking, Grill Temperature,
-  Time Remaining, probe-waarden), binary_sensors (Connected, probe plugged).
-  Verwijderde entiteiten (altijd leeg want niet in de broadcast, of dubbel met
-  een control) worden bij setup uit het entity registry gehaald
-  (`_REMOVED_ENTITY_KEYS` in `__init__.py`).
-- **Firmware-mode-nummering** (commando én advert header[3], `const.COOK_MODES`):
-  1 Grill, 2 Smoke, 3 Air Crisp, 4 Bake, 5 Roast, 6 Broil, 7 Dehydrate,
-  8 Reheat (afgeleid uit de app-vertaaltabel; Dehydrate=7 live bevestigd).
-- Header-velden live ontcijferd (23-12-2026, Grill LO-cook): h4 = fase
-  (3 preheaten, 4 op temp/koken), h17 = "add food" (timer wacht op deksel open),
-  h10 = deksel open, h5 = preheat-voortgang in stappen van 12,5 % (haalt 100
-  niet, dus geen sensor). h14 (grilltemp) is in °F, doeltemp h19 in °C (Grill
-  LO = 204 °C = 400 °F). Het commando-veld seconds = nieuwe timer (dus bij
-  aanpassen de resterende tijd sturen). Woodfire is niet tijdens een cook te
-  wijzigen (grill geeft foutpiep); woodfire-veld nog niet gevonden (test: cook
-  starten mét woodfire). Nog niet in de broadcast gevonden: woodfire-status,
-  foutcode, probe-2-temperatuur.
+  - Woodfire komt tijdens een cook uit de broadcast (h11). "Done" telt als
+    idle (nieuwe cook kan klaargezet en gestart worden). Een modewissel zet
+    temp/tijd binnen de grenzen van de nieuwe mode.
+- Entiteiten: `select.py` (Cook Mode, Grill Level LO/MED/HI), `number.py`
+  (Target Temperature — niet in Grill-mode — en Cook Time, met min/max/stap per
+  mode uit `const.MODE_LIMITS`), `switch.py` (Woodfire + Connect-scantoggle),
+  `button.py` (Start/Stop Cook), sensors (State, Preheat Progress, Grill
+  Temperature, Time Remaining, probe 1/2 temp + target), binary_sensors
+  (Connected, Lid, probe plugged). Verwijderde entiteiten worden bij setup uit
+  het entity registry gehaald (`_REMOVED_ENTITY_KEYS` in `__init__.py`).
+- **Modes van de Woodfire Pro Connect XL** (commando én advert header[3]),
+  allemaal live bevestigd (24-12-2026), met de grenzen van het paneel
+  (`const.MODE_LIMITS`):
+  1 Grill LO 204 / MED 235 / HI 265 °C, 1 min–1 u; 2 Smoke CLD 55, dan
+  60–210 stap 5, 10 min–12 u, woodfire altijd aan; 4 Bake 120–210 stap 10,
+  1 min–4 u; 5 Roast 120–220 stap 5, 1 min–4 u; 7 Dehydrate 40–90 stap 5,
+  10 min–12 u; 8 Reheat 130–210 stap 5, 1 min–1 u. Woodfire kan bij alle
+  andere modes aan. 3 Air Crisp en 6 Broil staan in de app-tabel maar zitten
+  niet op dit model (niet aangeboden).
+- **Header-velden live ontcijferd** (23/24-12-2026):
+  - h4 = fase: 2 ontsteken ("ING", woodfire), 3 preheaten, 4 op temp/koken,
+    8 deksel open tijdens cook, 0 geen cook of klaar. Na stop: kort mode≠0
+    met fase 0, daarna mode 0.
+  - h17 = displaymelding: 1 "add food", 6 "done", 7 "get food"; 2–5 nog niet
+    gezien (vermoedelijk o.a. "turn food"). Deksel open bij "get food" →
+    idle.
+  - h5 = voortgang ontsteken/preheaten: de 8 puntjes op het display (12,5 %
+    per stap, ~50 s per puntje bij ontsteken). Kan stappen overslaan als de
+    grill al heet is; bevriest daarna (dus alleen tonen in fase 2/3).
+  - h9 = hoogste bit van de doeltemperatuur (h19 is 8 bits): HI = 256+9.
+  - h10 = deksel open (ook als idle). h11 = woodfire. h12 = preheat
+    overgeslagen (grill al heet, vermoedelijk). h7 = 1 bij een probe-cook.
+  - h13 tijd over, h18 ingestelde tijd (s). h14 "grilltemp" in °F volgt de
+    temperatuur bij Grill, maar blijft bij Roast ver onder het doel (bij
+    "add food" op 220 °C slechts 139 °F) — wat dit veld meet is nog onduidelijk.
+  - h15 / h16 = temperatuur probe 1 / probe 2 in °C.
+  - Probe-blok: veld 1 aangesloten, 2 doel ingesteld, 3 = voorkeuze
+    (vlees+gaarheid; veld 7 is dan GEEN doeltemp, bv. 75 bij rare beef = 42 °C
+    op display), 4 = gekozen voorkeuze-index, 7 = handmatige doeltemp °C.
+  - Keuzes op het paneel zonder start worden niet uitgezonden. Wijzigingen
+    tijdens een cook op het paneel moeten bevestigd worden (piep).
+  - Het commando-veld seconds = nieuwe timer (bij aanpassen de resterende tijd
+    sturen). Woodfire is niet tijdens een cook te wijzigen (grill geeft
+    foutpiep). De grill kan niet via BLE aangezet worden (uit = geen broadcast).
 - `commands.py`, `grillcore_native.py`, de map `lib/`: blijven verwijderd
   (waren voor een oude GATT-connect-aanpak). Niet opnieuw aanmaken.
 

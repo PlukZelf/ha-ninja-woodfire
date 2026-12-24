@@ -12,13 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import NinjaWoodfireConfigEntry
-from .control import (
-    DURATION_MAX_MIN,
-    DURATION_MIN_MIN,
-    TEMP_MAX_C,
-    TEMP_MIN_C,
-    TEMP_STEP_C,
-)
+from .const import GRILL_MODE
 from .entity import NinjaControlEntity
 
 
@@ -34,15 +28,29 @@ async def async_setup_entry(
 class NinjaTargetTemperature(NinjaControlEntity, NumberEntity):
     _attr_name = "Target Temperature"
     _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
-    _attr_native_min_value = TEMP_MIN_C
-    _attr_native_max_value = TEMP_MAX_C
-    _attr_native_step = TEMP_STEP_C
     _attr_mode = NumberMode.BOX
     _attr_icon = "mdi:thermometer"
 
     def __init__(self, coordinator) -> None:
         # Same unique_id as earlier versions, so the entity keeps its history.
         super().__init__(coordinator, "set_target_temp")
+
+    @property
+    def available(self) -> bool:
+        # Grill uses LO/MED/HI (the Grill Level select) instead.
+        return super().available and self.control.mode != GRILL_MODE
+
+    @property
+    def native_min_value(self) -> float:
+        return self.control.limits.temp_min
+
+    @property
+    def native_max_value(self) -> float:
+        return self.control.limits.temp_max
+
+    @property
+    def native_step(self) -> float:
+        return self.control.limits.temp_step
 
     @property
     def native_value(self) -> float | None:
@@ -57,14 +65,20 @@ class NinjaTargetTemperature(NinjaControlEntity, NumberEntity):
 class NinjaCookTime(NinjaControlEntity, NumberEntity):
     _attr_name = "Cook Time"
     _attr_native_unit_of_measurement = UnitOfTime.MINUTES
-    _attr_native_min_value = DURATION_MIN_MIN
-    _attr_native_max_value = DURATION_MAX_MIN
     _attr_native_step = 1
     _attr_mode = NumberMode.BOX
     _attr_icon = "mdi:timer-outline"
 
     def __init__(self, coordinator) -> None:
         super().__init__(coordinator, "cook_time")
+
+    @property
+    def native_min_value(self) -> float:
+        return self.control.limits.minutes_min
+
+    @property
+    def native_max_value(self) -> float:
+        return self.control.limits.minutes_max
 
     @property
     def native_value(self) -> float | None:

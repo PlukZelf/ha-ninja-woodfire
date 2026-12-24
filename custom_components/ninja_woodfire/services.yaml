@@ -13,10 +13,8 @@ start_cook:
           options:
             - "grill"
             - "smoke"
-            - "air_crisp"
             - "bake"
             - "roast"
-            - "broil"
             - "dehydrate"
             - "reheat"
     temperature:
@@ -24,7 +22,7 @@ start_cook:
       selector:
         number:
           min: 40
-          max: 260
+          max: 265
           step: 5
           unit_of_measurement: "°C"
     duration:
@@ -32,10 +30,9 @@ start_cook:
       selector:
         number:
           min: 1
-          max: 1440
+          max: 720
           unit_of_measurement: "min"
     woodfire:
       required: false
-      default: false
       selector:
         boolean:

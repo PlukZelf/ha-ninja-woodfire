@@ -111,9 +111,11 @@ async def test_full_cook(hass, setup):
     assert ev.count("turn") == 1
     await step(hass, sensor__g_left="60")
     assert ev[-1] == "turn"
-    await step(hass, sensor__g_left="4")
-    assert ev[-1] == "ready"
     await step(hass, sensor__g_left="0")
+    assert "ready" not in ev
+    await step(hass, sensor__g_state="Done")
+    assert ev[-1] == "ready"
+    await step(hass, sensor__g_left="unknown")
     assert ev.count("ready") == 1
 
 
@@ -141,7 +143,7 @@ async def test_probe_reaches_target(hass, setup):
 
 async def test_food_ready_cleared_when_lid_opens(hass, setup):
     ev = setup
-    await step(hass, sensor__g_state="Cooking", sensor__g_left="4")
+    await step(hass, sensor__g_state="Done", sensor__g_left="0")
     assert ev.count("ready") == 1 and MSGS[-1] == "m"
     await step(hass, binary_sensor__g_lid="on")
     # Both food-ready automations remove their notifications (timer, probe 1, probe 2).

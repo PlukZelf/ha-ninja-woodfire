@@ -74,11 +74,10 @@ class NinjaConnectSwitch(
 
 
 class NinjaWoodfireSwitch(NinjaControlEntity, SwitchEntity):
-    """Woodfire (smoke flavour) for the running cook, or for the cook plan.
+    """Woodfire (smoke flavour) of the running cook, or of the cook plan.
 
-    The grill does not report this flag in its broadcasts, so during a cook
-    started on the grill itself the state is unknown until Home Assistant sends
-    a command.
+    During a cook it shows what the grill reports; it can only be changed
+    before a cook starts. Smoke always uses woodfire.
     """
 
     _attr_name = "Woodfire"
@@ -88,15 +87,7 @@ class NinjaWoodfireSwitch(NinjaControlEntity, SwitchEntity):
         super().__init__(coordinator, "woodfire")
 
     @property
-    def available(self) -> bool:
-        # During a cook started on the grill itself the woodfire setting is
-        # unknown (not in the broadcast) and cannot be changed (the grill
-        # refuses it). An unknown switch renders as two lightning buttons in
-        # Home Assistant, so show it as unavailable instead.
-        return super().available and self.control.woodfire is not None
-
-    @property
-    def is_on(self) -> bool | None:
+    def is_on(self) -> bool:
         return self.control.woodfire
 
     async def async_turn_on(self, **kwargs: object) -> None:

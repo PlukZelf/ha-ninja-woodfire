@@ -14,8 +14,16 @@ _LOGGER = logging.getLogger(__name__)
 # Cook mode by the grill's own number (header field 3); 0 = no cook.
 COOK_MODE_BY_INDEX = {0: "NotSet", **COOK_MODES}
 
-# Cook phase values of header[4].
+# Cook phase values of header[4] (confirmed live).
+PHASE_IDLE_OR_DONE = 0
+PHASE_IGNITING = 2
 PHASE_PREHEATING = 3
+PHASE_COOKING = 4
+PHASE_LID_OPEN = 8
+
+# Display message codes of header[17] (confirmed live).
+MESSAGE_ADD_FOOD = 1
+MESSAGES_DONE = (6, 7)  # "done", then "get food"
 
 # Expected encrypted half lengths.
 HALF1_LEN = 20
@@ -60,41 +68,53 @@ def build_state_from_halves(half1: bytes, half2: bytes) -> NinjaState:
     # the control path reuses the raw ordinal to preserve the current mode.
     state.cook_mode_index = int(header[3])
     state.cook_mode = COOK_MODE_BY_INDEX.get(header[3], "NotSet")
-    # Cook phase (header[4]): 3 = preheating, 4 = at temperature / cooking.
-    # header[17] is set while the grill shows "add food" (preheat done, timer
-    # waits for the lid to open). header[10] is set while the lid is open.
-    # Confirmed live on a Grill cook; the timer only starts when the lid opens.
+    # Cook phase (header[4]): 2 igniting the woodfire, 3 preheating,
+    # 4 at temperature / cooking, 8 lid open during a cook, 0 no cook or done.
+    # header[17] is the message on the display: 1 "add food" (timer waits for
+    # the lid to open), 6 "done", 7 "get food". header[10] is set while the
+    # lid is open, header[11] when woodfire is on. header[5] is the progress
+    # of igniting / preheating (8 dots, 12.5 % each).
     phase = int(header[4])
+    message = int(header[17])
     state.lid_open = bool(header[10])
+    state.woodfire = bool(header[11])
     if not state.cook_mode_index:
         state.state = "Idle"
+    elif phase == PHASE_IGNITING:
+        state.state = "Igniting"
     elif phase == PHASE_PREHEATING:
         state.state = "Preheating"
-    elif header[17]:
+    elif phase == PHASE_IDLE_OR_DONE:
+        # Done, or the few seconds between a stop and the mode going to 0.
+        state.state = "Done" if message in MESSAGES_DONE else "Idle"
+    elif message == MESSAGE_ADD_FOOD:
         state.state = "Add food"
     else:
         state.state = "Cooking"
+    state.progress = (
+        int(header[5]) if phase in (PHASE_IGNITING, PHASE_PREHEATING) else None
+    )
 
-    # Oven / timer / temps.
+    # Oven / timer / temps. The target temperature has 9 bits: header[9] is
+    # the high bit (Grill HI = 265 °C).
     state.oven_time_left_s = header[13]
     state.oven_current_temp_c = header[14]
     state.oven_time_set_s = header[18]
-    state.oven_desired_temp_c = header[19]
+    state.oven_desired_temp_c = header[19] | (header[9] << 8)
 
-    # Probe 1: live temp is in the header (header[15]); target/plug flags in block.
-    p1 = ProbeState(
-        plugged_in=bool(probes[0][1]),
-        active=bool(probes[0][2]),
-        desired_temp_c=probes[0][7],
-        current_temp_c=header[15],
-    )
-    # Probe 2: no confirmed live-temp source; plug/target flags from its block.
-    p2 = ProbeState(
-        plugged_in=bool(probes[1][1]),
-        active=bool(probes[1][2]),
-        desired_temp_c=probes[1][7],
-        current_temp_c=0,
-    )
+    # Probe temperatures are in the header (°C); the probe blocks carry the
+    # plug flag, whether a target is set, and the target. Block field 3 is set
+    # for a food/doneness preset: field 7 is then not the target.
+    def probe(block: list[int], temp: int) -> ProbeState:
+        return ProbeState(
+            plugged_in=bool(block[1]),
+            active=bool(block[2]),
+            desired_temp_c=None if block[3] else block[7],
+            current_temp_c=temp,
+        )
+
+    p1 = probe(probes[0], header[15])
+    p2 = probe(probes[1], header[16])
     state.probe1 = p1
     state.probe2 = p2
 

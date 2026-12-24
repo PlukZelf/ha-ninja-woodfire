@@ -13,6 +13,10 @@ sent:
 * **Stop** sends the command the official app uses to end a cook
   (mode 1, temperature 0, duration 0).
 
+Temperatures and times are checked against the limits of the grill's own panel
+for the mode (``const.MODE_LIMITS``). When the mode changes, the temperature
+and time are moved into the new mode's range.
+
 A command cycle: connect -> enable notify/indicate -> the grill broadcasts a
 message whose header carries a fresh per-connection counter -> write1 (auth)
 -> write2 (cook command echoing that counter) -> disconnect. All key material
@@ -23,7 +27,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -42,7 +45,11 @@ from .const import (
     GATT_INDICATE_UUID,
     GATT_NOTIFY_UUID,
     GATT_WRITE_UUID,
+    GRILL_LEVELS,
+    GRILL_MODE,
+    MODE_LIMITS,
     STOP_MODE,
+    ModeLimits,
 )
 
 if TYPE_CHECKING:
@@ -55,14 +62,8 @@ class ControlNotReady(HomeAssistantError):
     """Raised when a command cannot be sent (idle, out of range, BLE error)."""
 
 
-# UI bounds for the number entities. The grill applies its own per-mode limits.
-TEMP_MIN_C = 40
-TEMP_MAX_C = 260
-TEMP_STEP_C = 5
-DURATION_MIN_MIN = 1
-DURATION_MAX_MIN = 1440
-
-_WOODFIRE_MEMORY_GRACE_S = 60.0
+# States in which a cook is running (the grill accepts adjustments).
+COOKING_STATES = ("Igniting", "Preheating", "Add food", "Cooking")
 
 
 @dataclass
@@ -86,10 +87,6 @@ class NinjaWoodfireControl:
         self._address = coordinator.address
         self._lock = asyncio.Lock()
         self.plan = CookPlan()
-        # The grill does not report the woodfire flag in its broadcasts, so
-        # remember what Home Assistant last sent for the running cook.
-        self._sent_woodfire: bool | None = None
-        self._sent_at = 0.0
         self._listeners: list[Callable[[], None]] = []
 
     # ------------------------------------------------------------------ state
@@ -102,29 +99,49 @@ class NinjaWoodfireControl:
     @property
     def is_cooking(self) -> bool:
         state = self._coordinator.data
-        return bool(state is not None and state.cook_mode_index != 0)
-
-    def _remembered_woodfire(self) -> bool | None:
-        """Woodfire last sent for the running cook; None if unknown.
-
-        Forgotten once the grill has been idle for a while, so a later cook
-        started on the grill itself does not inherit it. The grace period
-        covers the few seconds before the broadcast shows a just-started cook.
-        """
-        if (
-            self._sent_woodfire is not None
-            and not self.is_cooking
-            and time.monotonic() - self._sent_at > _WOODFIRE_MEMORY_GRACE_S
-        ):
-            self._sent_woodfire = None
-        return self._sent_woodfire
+        return bool(
+            state is not None
+            and state.cook_mode_index in MODE_LIMITS
+            and state.state in COOKING_STATES
+        )
 
     @property
-    def woodfire(self) -> bool | None:
-        """Woodfire for display: last sent value while cooking, else the plan."""
+    def mode(self) -> int:
+        """Mode shown by the controls: the running cook's, else the plan's."""
         if self.is_cooking:
-            return self._remembered_woodfire()
+            return self._coordinator.data.cook_mode_index
+        return self.plan.mode
+
+    @property
+    def limits(self) -> ModeLimits:
+        return MODE_LIMITS[self.mode]
+
+    @property
+    def woodfire(self) -> bool:
+        """Woodfire of the running cook (from the broadcast), else the plan's."""
+        if self.is_cooking:
+            return self._coordinator.data.woodfire
         return self.plan.woodfire
+
+    @staticmethod
+    def _check(mode: int, temp_c: int | None, minutes: int | None) -> None:
+        """Refuse values the grill's panel does not allow in this mode."""
+        limits = MODE_LIMITS[mode]
+        name = COOK_MODES[mode]
+        if temp_c is not None and not limits.temp_allowed(temp_c):
+            if limits.levels:
+                allowed = ", ".join(f"{k} {v} °C" for k, v in limits.levels.items())
+            else:
+                allowed = (
+                    f"{limits.temp_min}–{limits.temp_max} °C in steps of "
+                    f"{limits.temp_step}"
+                )
+            raise ControlNotReady(f"{name} allows {allowed}, not {temp_c} °C.")
+        if minutes is not None and limits.fit_minutes(minutes) != minutes:
+            raise ControlNotReady(
+                f"{name} allows {limits.minutes_min}–{limits.minutes_max} minutes, "
+                f"not {minutes}."
+            )
 
     @callback
     def async_add_listener(self, update: Callable[[], None]) -> Callable[[], None]:
@@ -140,26 +157,48 @@ class NinjaWoodfireControl:
     # ------------------------------------------------------------- adjusting
 
     async def async_set_mode(self, mode: int) -> None:
-        if mode not in COOK_MODES:
+        if mode not in MODE_LIMITS:
             raise ControlNotReady(f"Unknown cook mode {mode}.")
+        limits = MODE_LIMITS[mode]
         if self.is_cooking:
-            await self._send_adjusted(mode=mode)
+            state = self._coordinator.data
+            seconds = state.oven_time_left_s or state.oven_time_set_s
+            minutes = limits.fit_minutes(max(1, round(seconds / 60)))
+            await self._send(
+                mode=mode,
+                temp_c=limits.fit_temp(state.oven_desired_temp_c),
+                seconds=min(seconds, minutes * 60) if seconds else minutes * 60,
+                woodfire=limits.woodfire_always or state.woodfire,
+            )
         else:
             self.plan.mode = mode
+            self.plan.temp_c = limits.fit_temp(self.plan.temp_c)
+            self.plan.minutes = limits.fit_minutes(self.plan.minutes)
+            if limits.woodfire_always:
+                self.plan.woodfire = True
             self._notify()
 
     async def async_set_temperature(self, celsius: int) -> None:
+        celsius = int(celsius)
+        self._check(self.mode, celsius, None)
         if self.is_cooking:
-            await self._send_adjusted(temp_c=int(celsius))
+            await self._send_adjusted(temp_c=celsius)
         else:
-            self.plan.temp_c = int(celsius)
+            self.plan.temp_c = celsius
             self._notify()
 
+    async def async_set_grill_level(self, level: str) -> None:
+        if self.mode != GRILL_MODE:
+            raise ControlNotReady("The grill level only applies to the Grill mode.")
+        await self.async_set_temperature(GRILL_LEVELS[level])
+
     async def async_set_duration(self, minutes: int) -> None:
+        minutes = int(minutes)
+        self._check(self.mode, None, minutes)
         if self.is_cooking:
-            await self._send_adjusted(seconds=int(minutes) * 60)
+            await self._send_adjusted(seconds=minutes * 60)
         else:
-            self.plan.minutes = int(minutes)
+            self.plan.minutes = minutes
             self._notify()
 
     async def async_set_woodfire(self, enabled: bool) -> None:
@@ -170,17 +209,13 @@ class NinjaWoodfireControl:
                 "Woodfire can only be chosen before a cook starts. Stop the cook "
                 "and start a new one to change it."
             )
-        else:
-            self.plan.woodfire = enabled
-            self._notify()
+        if not enabled and self.limits.woodfire_always:
+            raise ControlNotReady("Smoke always uses woodfire.")
+        self.plan.woodfire = enabled
+        self._notify()
 
     async def _send_adjusted(
-        self,
-        *,
-        mode: int | None = None,
-        temp_c: int | None = None,
-        seconds: int | None = None,
-        woodfire: bool | None = None,
+        self, *, temp_c: int | None = None, seconds: int | None = None
     ) -> None:
         """Re-send the running cook with one setting changed."""
         state = self._coordinator.data
@@ -189,13 +224,11 @@ class NinjaWoodfireControl:
             # The grill takes the seconds as a new timer, so send what is left;
             # sending the set time would restart the countdown.
             seconds = state.oven_time_left_s or state.oven_time_set_s or self.plan.minutes * 60
-        if woodfire is None:
-            woodfire = bool(self._remembered_woodfire())
         await self._send(
-            mode=mode if mode is not None else state.cook_mode_index,
+            mode=state.cook_mode_index,
             temp_c=temp_c if temp_c is not None else state.oven_desired_temp_c,
             seconds=seconds,
-            woodfire=woodfire,
+            woodfire=state.woodfire,
         )
 
     # --------------------------------------------------------- start / stop
@@ -214,16 +247,25 @@ class NinjaWoodfireControl:
                 "The grill is already cooking. Change mode, temperature or time "
                 "directly, or stop the cook first."
             )
-        if mode is not None:
-            self.plan.mode = mode
-        if temp_c is not None:
-            self.plan.temp_c = int(temp_c)
-        if minutes is not None:
-            self.plan.minutes = int(minutes)
+        new_mode = self.plan.mode if mode is None else mode
+        if new_mode not in MODE_LIMITS:
+            raise ControlNotReady(f"Unknown cook mode {new_mode}.")
+        limits = MODE_LIMITS[new_mode]
+        if mode is not None and mode != self.plan.mode:
+            # Carry the plan's values into the new mode's range, as when the
+            # mode is changed on the Cook Mode select.
+            await self.async_set_mode(mode)
+        new_temp = self.plan.temp_c if temp_c is None else int(temp_c)
+        new_minutes = self.plan.minutes if minutes is None else int(minutes)
+        self._check(new_mode, new_temp, new_minutes)
+        if woodfire is False and limits.woodfire_always:
+            raise ControlNotReady("Smoke always uses woodfire.")
+        self.plan.temp_c = new_temp
+        self.plan.minutes = new_minutes
         if woodfire is not None:
             self.plan.woodfire = woodfire
-        if self.plan.mode not in COOK_MODES:
-            raise ControlNotReady(f"Unknown cook mode {self.plan.mode}.")
+        if limits.woodfire_always:
+            self.plan.woodfire = True
         self._notify()
         await self._send(
             mode=self.plan.mode,
@@ -235,12 +277,12 @@ class NinjaWoodfireControl:
     async def async_stop_cook(self) -> None:
         if not self.is_cooking:
             raise ControlNotReady("The grill is not cooking.")
-        await self._send(mode=STOP_MODE, temp_c=0, seconds=0, woodfire=False, stop=True)
+        await self._send(mode=STOP_MODE, temp_c=0, seconds=0, woodfire=False)
 
     # ------------------------------------------------------------ transport
 
     async def _send(
-        self, *, mode: int, temp_c: int, seconds: int, woodfire: bool, stop: bool = False
+        self, *, mode: int, temp_c: int, seconds: int, woodfire: bool
     ) -> None:
         try:
             mac = gatt_crypto.mac_bytes_from_address(self._address)
@@ -266,9 +308,6 @@ class NinjaWoodfireControl:
             except Exception as err:  # noqa: BLE001 — surface any BLE stack error cleanly
                 raise ControlNotReady(f"Bluetooth command failed: {err}") from err
 
-        # The stop command reuses mode 1 (Grill), so tell it apart explicitly.
-        self._sent_woodfire = None if stop else woodfire
-        self._sent_at = time.monotonic()
         self._notify()
 
     async def _run_command_cycle(
@@ -340,3 +379,4 @@ class NinjaWoodfireControl:
                 await client.disconnect()
             except Exception as err:  # noqa: BLE001
                 _LOGGER.debug("Disconnect error (ignored): %s", err)
+

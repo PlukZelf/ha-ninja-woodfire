@@ -51,11 +51,11 @@
         },
         "temperature": {
           "name": "Temperatuur",
-          "description": "Doeltemperatuur in °C."
+          "description": "Doeltemperatuur in °C. Grill: 204 (LO), 235 (MED) of 265 (HI). Andere modes: binnen het bereik van de mode op de grill."
         },
         "duration": {
           "name": "Kooktijd",
-          "description": "Kooktijd in minuten."
+          "description": "Kooktijd in minuten, binnen het bereik van de mode op de grill."
         },
         "woodfire": {
           "name": "Woodfire",
@@ -69,10 +69,8 @@
       "options": {
         "grill": "Grill",
         "smoke": "Smoke",
-        "air_crisp": "Air Crisp",
         "bake": "Bake",
         "roast": "Roast",
-        "broil": "Broil",
         "dehydrate": "Dehydrate",
         "reheat": "Reheat"
       }

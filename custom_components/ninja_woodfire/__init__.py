@@ -16,7 +16,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.typing import ConfigType
 
-from .const import CONF_ADDRESS, CONF_CONNECT_ENABLED, COOK_MODE_SLUGS, DOMAIN
+from .const import CONF_ADDRESS, CONF_CONNECT_ENABLED, COOK_MODE_SLUGS, DOMAIN, MODE_LIMITS
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -36,9 +36,11 @@ START_COOK_SCHEMA = vol.Schema(
     {
         vol.Optional("device_id"): cv.string,
         vol.Required("mode"): vol.In(list(COOK_MODE_SLUGS)),
-        vol.Required("temperature"): vol.All(vol.Coerce(int), vol.Range(min=40, max=260)),
-        vol.Required("duration"): vol.All(vol.Coerce(int), vol.Range(min=1, max=1440)),
-        vol.Optional("woodfire", default=False): cv.boolean,
+        # Checked against the limits of the chosen mode when the cook starts.
+        vol.Required("temperature"): vol.All(vol.Coerce(int), vol.Range(min=40, max=265)),
+        vol.Required("duration"): vol.All(vol.Coerce(int), vol.Range(min=1, max=720)),
+        # Default: off, except Smoke (always on).
+        vol.Optional("woodfire"): cv.boolean,
     }
 )
 
@@ -49,8 +51,6 @@ _REMOVED_ENTITY_KEYS = (
     "oven_target_temp",
     "time_set",
     "cook_progress",
-    "preheat_progress",
-    "probe2_temp",
     "error_code",
     # binary sensors that were always off
     "wood_fire",
@@ -69,11 +69,12 @@ NinjaWoodfireConfigEntry = ConfigEntry["NinjaWoodfireCoordinator"]
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async def _start_cook(call: ServiceCall) -> None:
         coordinator = _coordinator_for_call(hass, call)
+        mode = COOK_MODE_SLUGS[call.data["mode"]]
         await coordinator.control.async_start_cook(
-            mode=COOK_MODE_SLUGS[call.data["mode"]],
+            mode=mode,
             temp_c=call.data["temperature"],
             minutes=call.data["duration"],
-            woodfire=call.data["woodfire"],
+            woodfire=call.data.get("woodfire", MODE_LIMITS[mode].woodfire_always),
         )
 
     hass.services.async_register(DOMAIN, SERVICE_START_COOK, _start_cook, START_COOK_SCHEMA)

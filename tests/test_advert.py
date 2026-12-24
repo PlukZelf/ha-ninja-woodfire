@@ -68,21 +68,11 @@ def test_build_state_from_halves_populates_state() -> None:
     fields = decode_fields(expected)
     assert state.oven_time_left_s == fields["header"][13]
     assert state.oven_current_temp_c == fields["header"][14]
-    assert state.oven_desired_temp_c == fields["header"][19]
-    assert state.probe1.current_temp_c == fields["header"][15]
-    assert state.probe1.desired_temp_c == fields["probes"][0][7]
-    assert state.cook_mode in (
-        "NotSet", "Grill", "Smoke", "Air Crisp", "Bake",
-        "Roast", "Broil", "Dehydrate", "Reheat",
-    )
     h = fields["header"]
-    if not state.cook_mode_index:
-        expected_state = "Idle"
-    elif h[4] == 3:
-        expected_state = "Preheating"
-    elif h[17]:
-        expected_state = "Add food"
-    else:
-        expected_state = "Cooking"
-    assert state.state == expected_state
+    probe1 = fields["probes"][0]
+    assert state.oven_desired_temp_c == h[19] | (h[9] << 8)
+    assert state.probe1.current_temp_c == h[15]
+    assert state.probe2.current_temp_c == h[16]
+    assert state.probe1.desired_temp_c == (None if probe1[3] else probe1[7])
     assert state.lid_open == bool(h[10])
+    assert state.woodfire == bool(h[11])

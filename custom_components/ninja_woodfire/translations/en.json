@@ -51,11 +51,11 @@
         },
         "temperature": {
           "name": "Temperature",
-          "description": "Target temperature in °C."
+          "description": "Target temperature in °C. Grill: 204 (LO), 235 (MED) or 265 (HI). Other modes: within the range of the mode on the grill."
         },
         "duration": {
           "name": "Cook time",
-          "description": "Cook time in minutes."
+          "description": "Cook time in minutes, within the range of the mode on the grill."
         },
         "woodfire": {
           "name": "Woodfire",
@@ -69,10 +69,8 @@
       "options": {
         "grill": "Grill",
         "smoke": "Smoke",
-        "air_crisp": "Air Crisp",
         "bake": "Bake",
         "roast": "Roast",
-        "broil": "Broil",
         "dehydrate": "Dehydrate",
         "reheat": "Reheat"
       }

@@ -54,28 +54,36 @@ class GrillBroadcast:
     """Fields of one grill broadcast, by meaning."""
 
     mode: int = 0                 # header[3]
-    phase: int = 0                # header[4]: 3 preheating, 4 at temp / cooking
+    phase: int = 0                # header[4]: 2 igniting, 3 preheating, 4 cooking, 8 lid open
+    progress: int = 0             # header[5]: igniting / preheating dots
     lid_open: bool = False        # header[10]
+    woodfire: bool = False        # header[11]
     time_left_s: int = 0          # header[13]
     grill_temp_f: int = 70        # header[14]
     probe1_temp: int = 0          # header[15]
-    add_food: bool = False        # header[17]
+    probe2_temp: int = 0          # header[16]
+    add_food: bool = False        # header[17] = 1
+    message: int = 0              # header[17]: 6 done, 7 get food
     time_set_s: int = 0           # header[18]
-    target_c: int = 0             # header[19]
-    probe1: dict = field(default_factory=dict)  # plugged, active, target
+    target_c: int = 0             # header[19] + high bit in header[9]
+    probe1: dict = field(default_factory=dict)  # plugged, active, target, preset
     probe2: dict = field(default_factory=dict)
 
     def plaintext(self) -> bytes:
         header = [0] * len(HEADER_WIDTHS)
         header[3] = self.mode
         header[4] = self.phase
+        header[5] = self.progress
+        header[9] = self.target_c >> 8
         header[10] = int(self.lid_open)
+        header[11] = int(self.woodfire)
         header[13] = self.time_left_s
         header[14] = self.grill_temp_f
         header[15] = self.probe1_temp
-        header[17] = int(self.add_food)
+        header[16] = self.probe2_temp
+        header[17] = 1 if self.add_food else self.message
         header[18] = self.time_set_s
-        header[19] = self.target_c
+        header[19] = self.target_c & 0xFF
         values = list(zip(HEADER_WIDTHS, header))
         values += [(w, b) for w, b in zip(MAC_WIDTHS, bytes.fromhex(ADDRESS.replace(":", "")))]
         values.append((EXTRA_BYTE_WIDTH, 0))
@@ -83,7 +91,8 @@ class GrillBroadcast:
             block = [0] * len(PROBE_WIDTHS)
             block[1] = int(probe.get("plugged", False))
             block[2] = int(probe.get("active", False))
-            block[7] = probe.get("target", 0)
+            block[3] = int(probe.get("preset", False))
+            block[7] = probe.get("target", 75 if probe.get("preset") else 0)
             values += list(zip(PROBE_WIDTHS, block))
         values.append((FINAL_WIDTH, 0))
         return _pack(values)

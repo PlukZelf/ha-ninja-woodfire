@@ -12,8 +12,10 @@ from dataclasses import dataclass, field
 @dataclass
 class ProbeState:
     plugged_in: bool = False
-    active: bool = False            # a target temperature is set
-    desired_temp_c: int = 0
+    active: bool = False            # a target is set
+    # Manual target in °C; None for a food/doneness preset (the grill looks
+    # the preset's temperature up itself and does not broadcast it).
+    desired_temp_c: int | None = None
     current_temp_c: int = 0
 
 
@@ -27,9 +29,13 @@ class NinjaState:
 
     connected: bool = False
 
-    # Idle, Preheating, Add food or Cooking (Off is decided by the sensor).
+    # Idle, Igniting, Preheating, Add food, Cooking or Done (Off is decided
+    # by the sensor).
     state: str = "Unknown"
     lid_open: bool = False
+    woodfire: bool = False
+    # Igniting / preheating progress in %, None outside those phases.
+    progress: int | None = None
 
     cook_mode: str = "NotSet"
     # The grill's own mode number (0 = no cook); the control path reuses it.

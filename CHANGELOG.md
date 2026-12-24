@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog, and this project intends to follow semantic versioning once releases begin.
 
-## Unreleased
+## 0.5.0
 
 ### Added
 
@@ -13,10 +13,31 @@ The format is based on Keep a Changelog, and this project intends to follow sema
 - Automated tests that run the integration in Home Assistant with a simulated
   grill: setup, all entities, control, the `start_cook` action and the
   blueprints. They run in GitHub on every push.
+- State shows `Igniting` (woodfire being lit) and `Done` (cook finished).
+- Preheat Progress sensor: igniting and preheating progress, following the 8
+  dots on the display.
+- Probe 2 Temperature sensor.
+- Grill Level select (LO / MED / HI) for the Grill mode.
+- The controls follow the limits of the grill's own panel for each cook mode
+  (temperature range and steps, cook time). When the mode changes, the
+  temperature and time move into the new mode's range.
+
+### Changed
+
+- The Woodfire switch shows the woodfire setting the grill reports, also for a
+  cook started on the grill itself. Smoke always uses woodfire.
+- Food ready blueprint: "timer" now reacts to the grill showing "done".
+- Air Crisp and Broil are no longer offered: the Woodfire Pro Connect XL does
+  not have them.
+- `start_cook`: values outside the limits of the mode are refused; woodfire
+  defaults to on for Smoke.
 
 ### Fixed
 
 - Diagnostics no longer contain the grill's Bluetooth address.
+- Grill HI showed a target temperature of 9 °C instead of 265 °C.
+- After a cook finished, the grill no longer counts as cooking, so the next
+  cook can be prepared and started.
 - Renaming the grill in the options no longer resets the Connect switch, and
   the new name is applied without a restart.
 
@@ -104,7 +125,7 @@ The format is based on Keep a Changelog, and this project intends to follow sema
 - `crypto.py`, `advert_decode.py`, `advert.py`: the shippable
   decrypt + decode + state-mapping pipeline, plus `tests/test_advert.py`.
 
-## Unreleased
+## 0.5.0
 
 ### Added
 
