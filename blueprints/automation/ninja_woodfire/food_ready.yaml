@@ -3,7 +3,8 @@ blueprint:
   description: >-
     Sends a notification when the food is ready: either when the cook timer
     runs out, or when a probe reaches its target temperature. Stopping a cook
-    yourself does not send a notification. Probe 2 works once its temperature
+    yourself does not send a notification. The notification is removed again
+    when you open the lid. Probe 2 works once its temperature
     is available in the integration (only its target is today).
   domain: automation
   source_url: https://github.com/PlukZelf/ha-ninja-woodfire/blob/main/blueprints/automation/ninja_woodfire/food_ready.yaml
@@ -71,6 +72,11 @@ triggers:
       {% set temp = ents | selectattr('attributes.friendly_name', 'search', 'Probe 2 Temperature$') | map(attribute='state') | first | default('') | float(-1000) %}
       {% set target = ents | selectattr('attributes.friendly_name', 'search', 'Probe 2 Target$') | map(attribute='state') | first | default('') | float(1000) %}
       {{ ready_on == 'probe' and temp >= target }}
+  # The lid opens: the food is being taken out.
+  - trigger: template
+    id: lid_opened
+    value_template: >-
+      {{ expand(device_entities(grill)) | selectattr('domain', 'eq', 'binary_sensor') | selectattr('attributes.device_class', 'eq', 'opening') | selectattr('state', 'eq', 'on') | list | count > 0 }}
 
 variables:
   base_message: !input message
@@ -78,19 +84,44 @@ variables:
     {{ base_message ~ (' (' ~ trigger.id ~ ')' if trigger.id != 'timer' else '') }}
 
 actions:
-  - domain: mobile_app
-    type: notify
-    device_id: !input notify_device
-    title: !input title
-    message: "{{ full_message }}"
-    data:
-      # Android: icon, colour, own notification channel, shown on top.
-      notification_icon: mdi:silverware-fork-knife
-      color: "#43A047"
-      channel: Ninja Woodfire
-      importance: high
-      # One notification per probe, so the second does not replace the first.
-      tag: "ninja_woodfire_food_ready_{{ trigger.id | replace(' ', '_') }}"
-      # iOS: break through Focus as a time-sensitive notification.
-      push:
-        interruption-level: time-sensitive
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: lid_opened
+        sequence:
+          # Remove the food-ready notifications again.
+          - domain: mobile_app
+            type: notify
+            device_id: !input notify_device
+            message: clear_notification
+            data:
+              tag: ninja_woodfire_food_ready_timer
+          - domain: mobile_app
+            type: notify
+            device_id: !input notify_device
+            message: clear_notification
+            data:
+              tag: ninja_woodfire_food_ready_probe_1
+          - domain: mobile_app
+            type: notify
+            device_id: !input notify_device
+            message: clear_notification
+            data:
+              tag: ninja_woodfire_food_ready_probe_2
+    default:
+      - domain: mobile_app
+        type: notify
+        device_id: !input notify_device
+        title: !input title
+        message: "{{ full_message }}"
+        data:
+          # Android: icon, colour, own notification channel, shown on top.
+          notification_icon: mdi:silverware-fork-knife
+          color: "#43A047"
+          channel: Ninja Woodfire
+          importance: high
+          # One notification per probe, so the second does not replace the first.
+          tag: "ninja_woodfire_food_ready_{{ trigger.id | replace(' ', '_') }}"
+          # iOS: break through Focus as a time-sensitive notification.
+          push:
+            interruption-level: time-sensitive

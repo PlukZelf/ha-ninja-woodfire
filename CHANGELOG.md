@@ -9,6 +9,7 @@ The format is based on Keep a Changelog, and this project intends to follow sema
 ### Added
 
 - Notification blueprints: preheat ready / add food, turn food, food ready.
+  The add food and food ready notifications disappear when you open the lid.
 - Automated tests that run the integration in Home Assistant with a simulated
   grill: setup, all entities, control, the `start_cook` action and the
   blueprints. They run in GitHub on every push.

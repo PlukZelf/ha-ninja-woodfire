@@ -24,6 +24,7 @@ ATTRS = {
     "sensor.g_p1": {"device_class": "temperature", "friendly_name": "Grill Probe 1 Temperature"},
     "sensor.g_p1_target": {"device_class": "temperature", "friendly_name": "Grill Probe 1 Target"},
     "sensor.g_grill_temp": {"device_class": "temperature", "friendly_name": "Grill Grill Temperature"},
+    "binary_sensor.g_lid": {"device_class": "opening", "friendly_name": "Grill Lid"},
 }
 
 
@@ -75,7 +76,7 @@ async def setup(hass):
     hass.bus.async_listen("fired", lambda e: MSGS.append(e.data["msg"]))
     for eid, st in {"sensor.g_state": "Idle", "sensor.g_left": "unknown", "number.g_cook_time": "10",
                     "number.g_target": "200", "sensor.g_p1": "20", "sensor.g_p1_target": "60",
-                    "sensor.g_grill_temp": "300"}.items():
+                    "sensor.g_grill_temp": "300", "binary_sensor.g_lid": "off"}.items():
         hass.states.async_set(eid, st, ATTRS[eid])
     assert await async_setup_component(hass, "automation", {"automation": [
         automation("add_food.yaml", "add_food"),
@@ -136,3 +137,15 @@ async def test_probe_reaches_target(hass, setup):
     await step(hass, sensor__g_p1="60")
     assert ev == ["ready_probe"]
     assert MSGS[-1] == "m (probe 1)"
+
+
+async def test_food_ready_cleared_when_lid_opens(hass, setup):
+    ev = setup
+    await step(hass, sensor__g_state="Cooking", sensor__g_left="4")
+    assert ev.count("ready") == 1 and MSGS[-1] == "m"
+    await step(hass, binary_sensor__g_lid="on")
+    # Both food-ready automations remove their notifications (timer, probe 1, probe 2).
+    assert ev.count("ready") == 4 and ev.count("ready_probe") == 3
+    assert MSGS[-1] == "clear_notification"
+    await step(hass, binary_sensor__g_lid="off")
+    assert ev.count("ready") == 4
