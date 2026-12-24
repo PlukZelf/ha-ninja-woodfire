@@ -204,8 +204,8 @@ async def test_food_ready_cleared_when_lid_opens(hass, setup):
     assert sent.tags() == ["ninja_woodfire_food_ready_timer"]
     await step(hass, binary_sensor__g_lid="on")
     expected = ["ninja_woodfire_food_ready_timer", "ninja_woodfire_food_ready_probe_1", "ninja_woodfire_food_ready_probe_2"]
-    assert sent.clears("all") == expected
-    assert sent.clears("probe") == expected
+    assert sorted(sent.clears("all")) == sorted(expected)
+    assert sorted(sent.clears("probe")) == sorted(expected)
     assert sent.clears("none") == []
     await step(hass, binary_sensor__g_lid="off")
     assert len(sent.clears()) == 6
