@@ -14,11 +14,12 @@ blueprint:
     - **Turn food** – a set part of the cook time has passed (by default
     halfway).
 
-    - **Food ready** – the grill shows "done" at the end of the cook, or a
-    probe reaches its target temperature. Stopping a cook yourself does not
-    send it. Removed again when you open the lid. The probe option needs a
-    manual probe target; for a food/doneness preset the grill does not
-    broadcast the target, so use "the grill shows done".
+    - **Food ready** – a probe reaches its target temperature, or the grill
+    shows "done" at the end of the cook (timer). Works for timed and probe
+    cooks without changing anything. Stopping a cook yourself does not send
+    it. Removed again when you open the lid. A probe notification needs a
+    manual probe target; with a food/doneness preset you get the "done"
+    notification instead.
 
 
     Every notification opens the grill's device page when you tap it. Titles
@@ -121,16 +122,6 @@ blueprint:
       icon: mdi:silverware-fork-knife
       collapsed: true
       input:
-        ready_on:
-          name: Ready when
-          default: timer
-          selector:
-            select:
-              options:
-                - label: The grill shows "done" (end of the cook)
-                  value: timer
-                - label: A probe reaches its target temperature
-                  value: probe
         food_ready_title:
           name: Title
           default: 🍽️ Food is ready!
@@ -150,7 +141,6 @@ max: 10
 trigger_variables:
   grill: !input grill
   turn_at_percent: !input turn_at_percent
-  ready_on: !input ready_on
 
 triggers:
   # The grill comes online / goes offline (the Connected binary sensor).
@@ -186,7 +176,7 @@ triggers:
     id: timer
     value_template: >-
       {% set ents = expand(device_entities(grill)) %}{% set state = ents | selectattr('domain', 'eq', 'sensor') | selectattr('attributes.device_class', 'eq', 'enum') | map(attribute='state') | first | default('') %}
-      {{ ready_on == 'timer' and state == 'Done' }}
+      {{ state == 'Done' }}
   # A probe reaches its target.
   - trigger: template
     id: probe 1
@@ -194,14 +184,14 @@ triggers:
       {% set ents = expand(device_entities(grill)) | selectattr('domain', 'eq', 'sensor') | list %}
       {% set temp = ents | selectattr('attributes.friendly_name', 'search', 'Probe 1 Temperature$') | map(attribute='state') | first | default('') | float(-1000) %}
       {% set target = ents | selectattr('attributes.friendly_name', 'search', 'Probe 1 Target$') | map(attribute='state') | first | default('') | float(1000) %}
-      {{ ready_on == 'probe' and temp >= target }}
+      {{ temp >= target }}
   - trigger: template
     id: probe 2
     value_template: >-
       {% set ents = expand(device_entities(grill)) | selectattr('domain', 'eq', 'sensor') | list %}
       {% set temp = ents | selectattr('attributes.friendly_name', 'search', 'Probe 2 Temperature$') | map(attribute='state') | first | default('') | float(-1000) %}
       {% set target = ents | selectattr('attributes.friendly_name', 'search', 'Probe 2 Target$') | map(attribute='state') | first | default('') | float(1000) %}
-      {{ ready_on == 'probe' and temp >= target }}
+      {{ temp >= target }}
   # The lid opens: the food is being taken out.
   - trigger: template
     id: lid_opened
@@ -329,6 +319,18 @@ actions:
               - probe 2
           - condition: template
             value_template: "{{ 'food_ready' in notifications }}"
+          # "done" after a probe cook: the probe notification was already sent.
+          - condition: template
+            value_template: >-
+              {% if trigger.id != 'timer' %}true{% else %}
+              {% set ents = expand(device_entities(grill)) | selectattr('domain', 'eq', 'sensor') | list %}
+              {% set ns = namespace(reached=false) %}
+              {% for n in ['1', '2'] %}
+                {% set temp = ents | selectattr('attributes.friendly_name', 'search', 'Probe ' ~ n ~ ' Temperature$') | map(attribute='state') | first | default('') | float(-1000) %}
+                {% set target = ents | selectattr('attributes.friendly_name', 'search', 'Probe ' ~ n ~ ' Target$') | map(attribute='state') | first | default('') | float(1000) %}
+                {% if temp >= target %}{% set ns.reached = true %}{% endif %}
+              {% endfor %}
+              {{ not ns.reached }}{% endif %}
         sequence:
           - domain: mobile_app
             type: notify

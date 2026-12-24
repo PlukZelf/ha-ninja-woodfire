@@ -8,6 +8,9 @@ The format is based on Keep a Changelog, and this project intends to follow sema
 
 ### Changed
 
+- Food ready no longer has a "Ready when" choice: it reacts to a probe
+  reaching its target and to the grill showing "done", so timed and probe
+  cooks both work without changing the automation.
 - The three notification blueprints are replaced by one blueprint,
   `grill_notifications.yaml`, in which you tick the notifications you want
   (all on by default). New: a "grill online" notification that opens the grill

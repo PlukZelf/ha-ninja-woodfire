@@ -19,7 +19,6 @@ INPUTS = {
     "notify_device": "x",
     "notifications": ALL,
     "turn_at_percent": 50,
-    "ready_on": "timer",
     "connected_title": "online", "connected_message": "m_online",
     "add_food_title": "hot", "add_food_message": "m_add",
     "turn_food_title": "flip", "turn_food_message": "m_turn",
@@ -113,7 +112,7 @@ async def _setup(hass, automations):
 async def setup(hass):
     return await _setup(hass, [
         ("all", {}),
-        ("probe", {"ready_on": "probe", "notifications": ["food_ready"]}),
+        ("probe", {"notifications": ["food_ready"]}),
         ("none", {"notifications": []}),
     ])
 
@@ -143,12 +142,13 @@ async def test_full_cook(hass, setup):
     await step(hass, sensor__g_left="0")
     assert "ninja_woodfire_food_ready_timer" not in sent.tags()
     await step(hass, sensor__g_state="Done")
-    assert sent.tags()[-1] == "ninja_woodfire_food_ready_timer"
+    assert sent.tags("all")[-1] == "ninja_woodfire_food_ready_timer"
     assert sent[-1]["title"] == "ready" and sent[-1]["msg"] == "m_ready"
     await step(hass, sensor__g_left="unknown")
-    assert sent.tags().count("ninja_woodfire_food_ready_timer") == 1
-    # Only the automation with everything selected sent anything.
-    assert {n["which"] for n in sent} == {"all"}
+    assert sent.tags("all").count("ninja_woodfire_food_ready_timer") == 1
+    # The food-ready-only automation sent only "food ready".
+    assert sent.tags("probe") == ["ninja_woodfire_food_ready_timer"]
+    assert sent.tags("none") == []
 
 
 async def test_every_notification_opens_the_grill(hass, setup):
@@ -158,7 +158,7 @@ async def test_every_notification_opens_the_grill(hass, setup):
     await step(hass, sensor__g_state="Done", sensor__g_left="0")
     url = f"/config/devices/device/{sent.device_id}"
     notes = [n for n in sent if n["msg"] != "clear_notification"]
-    assert len(notes) == 3
+    assert len(notes) == 4  # 3 from "all", food ready from "probe"
     assert all(n["url"] == url and n["click"] == url for n in notes)
 
 
@@ -171,8 +171,8 @@ async def test_deselected_notifications_are_not_sent(hass, setup):
     await step(hass, binary_sensor__g_lid="on")
     assert sent.tags("all")
     assert sent.tags("none") == [] and sent.clears("none") == []
-    # The probe-only automation sends no add food or turn food notification.
-    assert sent.tags("probe") == []
+    # The food-ready-only automation sends no add food or turn food notification.
+    assert sent.tags("probe") == ["ninja_woodfire_food_ready_timer"]
     assert "ninja_woodfire_add_food" not in sent.clears("probe")
 
 
@@ -194,14 +194,14 @@ async def test_probe_reaches_target(hass, setup):
     await step(hass, sensor__g_state="Cooking", sensor__g_left="3000", sensor__g_p1="59")
     assert sent == []
     await step(hass, sensor__g_p1="60")
-    assert sent.tags() == ["ninja_woodfire_food_ready_probe_1"]
-    assert sent[-1]["which"] == "probe" and sent[-1]["msg"] == "m_ready (probe 1)"
+    assert sent.tags("all") == sent.tags("probe") == ["ninja_woodfire_food_ready_probe_1"]
+    assert sent[-1]["msg"] == "m_ready (probe 1)"
 
 
 async def test_food_ready_cleared_when_lid_opens(hass, setup):
     sent = setup
     await step(hass, sensor__g_state="Done", sensor__g_left="0")
-    assert sent.tags() == ["ninja_woodfire_food_ready_timer"]
+    assert sent.tags("all") == sent.tags("probe") == ["ninja_woodfire_food_ready_timer"]
     await step(hass, binary_sensor__g_lid="on")
     expected = ["ninja_woodfire_food_ready_timer", "ninja_woodfire_food_ready_probe_1", "ninja_woodfire_food_ready_probe_2"]
     assert sorted(sent.clears("all")) == sorted(expected)
@@ -242,3 +242,20 @@ async def test_no_connected_notification_after_restart(hass, setup, freezer):
     await step(hass, binary_sensor__g_connected="on")
     assert sent.tags() == []
     assert sent.clears() == []
+
+
+async def test_done_after_probe_is_not_sent_twice(hass, setup):
+    """A probe cook ending in "done" only gives the probe notification."""
+    sent = setup
+    await step(hass, sensor__g_state="Cooking", sensor__g_left="3000", sensor__g_p1="50", sensor__g_p1_target="60")
+    await step(hass, sensor__g_p1="60")
+    await step(hass, sensor__g_state="Done", sensor__g_left="0")
+    assert sent.tags("probe") == ["ninja_woodfire_food_ready_probe_1"]
+
+
+async def test_done_with_probe_preset_is_sent(hass, setup):
+    """With a food/doneness preset there is no target: "done" is sent."""
+    sent = setup
+    await step(hass, sensor__g_state="Cooking", sensor__g_left="3000", sensor__g_p1="50", sensor__g_p1_target="unknown")
+    await step(hass, sensor__g_state="Done", sensor__g_left="0")
+    assert sent.tags("probe") == ["ninja_woodfire_food_ready_timer"]
