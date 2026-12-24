@@ -50,6 +50,41 @@ jobs:
             echo "IS_PRERELEASE=false" >> $GITHUB_OUTPUT
           fi
 
+      - name: Release notes from CHANGELOG.md
+        run: |
+          VERSION=${{ steps.version.outputs.VERSION }}
+          # The section "## <version>" up to the next "## " heading.
+          awk -v v="## $VERSION" '
+            $0 == v { on = 1; next }
+            on && /^## / { exit }
+            on { print }
+          ' CHANGELOG.md > changes.md
+          if [ ! -s changes.md ]; then
+            echo "ERROR: CHANGELOG.md has no section '## $VERSION'"
+            exit 1
+          fi
+          {
+            echo "## What's changed"
+            cat changes.md
+            echo
+            cat <<'NOTES'
+          ## Installation
+
+          **Marketplace (Home Assistant 2026.11+):** Settings → Marketplace → Add from link → `PlukZelf/ha-ninja-woodfire` → Install.
+
+          **HACS (Home Assistant 2026.10 and older):** HACS → Integrations → ⋮ → Custom repositories → add `https://github.com/PlukZelf/ha-ninja-woodfire` as *Integration* → Install.
+
+          **Manual:** extract `ninja_woodfire.zip` into `/config/custom_components/` and restart Home Assistant.
+
+          ## Requirements
+          - Home Assistant 2026.6.0 or newer
+          - A Bluetooth adapter in range of the grill, using active scanning
+
+          See the README for setup and usage.
+          NOTES
+          } > release-notes.md
+          cat release-notes.md
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -57,17 +92,4 @@ jobs:
           prerelease: ${{ steps.prerelease.outputs.IS_PRERELEASE }}
           generate_release_notes: true
           files: ninja_woodfire.zip
-          body: |
-            ## Installation
-
-            **Marketplace (Home Assistant 2026.11+):** Settings → Marketplace → Add from link → `PlukZelf/ha-ninja-woodfire` → Install.
-
-            **HACS (Home Assistant 2026.10 and older):** HACS → Integrations → ⋮ → Custom repositories → add `https://github.com/PlukZelf/ha-ninja-woodfire` as *Integration* → Install.
-
-            **Manual:** extract `ninja_woodfire.zip` into `/config/custom_components/` and restart Home Assistant.
-
-            ## Requirements
-            - Home Assistant 2026.6.0 or newer
-            - A Bluetooth adapter in range of the grill, using active scanning
-
-            See the README for setup and usage.
+          body_path: release-notes.md

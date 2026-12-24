@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog, and this project follows semantic versioning (0.x releases).
 
+## Unreleased
+
+### Changed
+
+- Dashboard card: the `logo` option is gone; the card always shows the icon.
+- Releases list the changes from this changelog.
+- README shows a picture of the dashboard card.
+
 ## 0.8.0
 
 ### Added

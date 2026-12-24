@@ -267,10 +267,7 @@ class NinjaWoodfireCard extends HTMLElement {
     const title = this._config.title ?? this._grill.name;
     const parts = [];
 
-    let logo = "";
-    if (this._config.logo !== false) {
-      logo = `<img src="/ninja_woodfire/brand/${dark ? "dark_icon" : "icon"}@2x.png" alt="">`;
-    }
+    const logo = `<img src="/ninja_woodfire/brand/${dark ? "dark_icon" : "icon"}@2x.png" alt="">`;
     const chip = online ? state : state === "Off" ? "Off" : "Out of range";
     parts.push(`<div class="head">${logo}<div class="titles"><span class="title">${esc(title)}</span>
       <span class="sub">${esc(this._subtitle(state, online))}</span></div>

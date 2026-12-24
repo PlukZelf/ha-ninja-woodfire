@@ -175,6 +175,8 @@ data:
 
 ## Dashboard card
 
+![The dashboard card: idle, cooking to a probe target, and preheating in a dark theme](docs/images/dashboard-card.png)
+
 The integration comes with a dashboard card for the grill. It is installed with the integration; there is nothing extra to download or add under resources.
 
 The card has its own look, in the colours of the integration's icon, light or dark following your Home Assistant theme. Cook modes and the grill level are buttons; temperature, time and probe target can be typed or changed with − and +. A ring shows the preheat progress, the time left or the probe temperature against its target. It shows only what applies right now: the cook settings and **Start Cook** while the grill is idle, the temperature, time remaining and **Stop Cook** during a cook, preheat progress while igniting or preheating, and the probe rows only while a probe is plugged in. Cook Time is hidden when a probe target is set, because the grill then cooks to the probe instead of a timer. When the grill is off it shows only **Power On**; when it is out of range, only a message.
@@ -189,7 +191,6 @@ type: custom:ninja-woodfire-card
 |---|---|---|
 | `device_id` | the first grill | The grill to show, if you have more than one. |
 | `title` | the grill's name | Title above the card. |
-| `logo` | `true` | Set to `false` to hide the logo. |
 
 If the card does not show up right after installing or updating, reload the browser page (on the Companion app: **Settings → Companion app → Debugging → Reset frontend cache**).
 
