@@ -165,24 +165,31 @@ data:
 
 ## Notifications
 
-Three ready-made automation blueprints send a notification to your phone (Home Assistant Companion app), with their own icon and colour on Android and as time-sensitive notifications on iOS. Click a button to import a blueprint into your Home Assistant:
+One ready-made automation blueprint sends notifications about the grill to your phone (Home Assistant Companion app), with their own icon and colour on Android and as time-sensitive notifications on iOS. Click the button to import it into your Home Assistant:
 
-| Blueprint | Notifies when | Import |
-|---|---|---|
-| 🔥 Preheat ready / add food | the grill is at temperature and shows "add food"; the notification disappears when you open the lid | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FPlukZelf%2Fha-ninja-woodfire%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fninja_woodfire%2Fadd_food.yaml) |
-| 🔄 Turn food | a set part of the cook time has passed (default halfway) | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FPlukZelf%2Fha-ninja-woodfire%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fninja_woodfire%2Fturn_food.yaml) |
-| 🍽️ Food ready | you choose: the grill shows "done" at the end of the cook, or a probe reaches its manual target; the notification disappears when you open the lid | [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FPlukZelf%2Fha-ninja-woodfire%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fninja_woodfire%2Ffood_ready.yaml) |
+[![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FPlukZelf%2Fha-ninja-woodfire%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fninja_woodfire%2Fgrill_notifications.yaml)
 
-After importing, create an automation from the blueprint and pick your grill and your phone; the blueprint finds the right sensors itself. Title and message can be changed, for example into your own language.
+After importing, create an automation from the blueprint and pick your grill and your phone; the blueprint finds the right sensors itself. Then tick the notifications you want (all are on by default):
+
+| Notification | Sent when |
+|---|---|
+| 🔥 Grill online | the grill comes online after being offline; tap it (or "Open grill") to go straight to the grill in Home Assistant. Not sent when Home Assistant restarts. Removed when the grill goes offline |
+| 🔥 Preheat ready / add food | the grill is at temperature and shows "add food"; the notification disappears when you open the lid |
+| 🔄 Turn food | a set part of the cook time has passed (default halfway) |
+| 🍽️ Food ready | you choose: the grill shows "done" at the end of the cook, or a probe reaches its manual target; the notification disappears when you open the lid |
+
+Tapping any of the notifications opens the grill's device page. Each notification has its own collapsed section with its title and message (for example to translate them into your own language) and, for Turn food and Food ready, its option.
 
 Stopping a cook yourself does not send a "food ready" notification.
+
+**Used the three separate blueprints before?** (*preheat ready / add food*, *turn food*, *food ready*) Delete the automations you made from them (and the old blueprints under Settings → Automations & scenes → Blueprints), then create one automation from the new blueprint.
 
 ## Limitations
 
 - The Grill Temperature sensor follows the cooking temperature in the Grill mode, but in some other modes (for example Roast) it stays well below the target even when the grill reports it is at temperature. What exactly it measures is still being investigated.
 - For a probe target chosen as a food and doneness preset (for example rare beef), the grill does not broadcast the target temperature, so Probe Target stays empty. A manual probe target is shown.
 - Probe settings (target temperature, doneness) cannot be set from Home Assistant.
-- Error codes and the "turn food" message have not been found in the grill's broadcast yet. The Turn food blueprint therefore uses a part of the cook time.
+- Error codes and the "turn food" message have not been found in the grill's broadcast yet. The Turn food notification therefore uses a part of the cook time.
 - Air Crisp and Broil exist in the Ninja app but not on the Woodfire Pro Connect XL, so they are not offered.
 - Target Temperature is set in °C. The temperature sensors are shown in the unit set in Home Assistant.
 

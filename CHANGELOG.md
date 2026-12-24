@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog, and this project intends to follow semantic versioning once releases begin.
 
+## Unreleased
+
+### Changed
+
+- The three notification blueprints are replaced by one blueprint,
+  `grill_notifications.yaml`, in which you tick the notifications you want
+  (all on by default). New: a "grill online" notification that opens the grill
+  in Home Assistant when tapped; every notification now opens the grill's
+  device page. Delete automations made from the old blueprints and create one
+  from the new blueprint.
+
 ## 0.5.0
 
 ### Added

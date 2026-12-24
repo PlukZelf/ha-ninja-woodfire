@@ -1,8 +1,9 @@
-"""The notification blueprints fire at the right moments.
+"""The notification blueprint fires at the right moments.
 
-Each blueprint runs as a real automation against entities of a simulated grill
-device; the phone notification is replaced by an event so it can be counted.
+The blueprint runs as a real automation against entities of a simulated grill
+device; each phone notification is replaced by an event so it can be checked.
 """
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -10,11 +11,20 @@ from homeassistant.setup import async_setup_component
 from homeassistant.util.yaml import load_yaml
 from homeassistant.util.yaml.objects import Input
 
-BP = Path(__file__).parent.parent / "blueprints" / "automation" / "ninja_woodfire"
+BP = Path(__file__).parent.parent / "blueprints" / "automation" / "ninja_woodfire" / "grill_notifications.yaml"
 
-INPUTS = {"turn_at_percent": 50, "ready_on": "timer", "notify_device": "x", "title": "t", "message": "m"}
+ALL = ["connected", "add_food", "turn_food", "food_ready"]
 
-MSGS = []
+INPUTS = {
+    "notify_device": "x",
+    "notifications": ALL,
+    "turn_at_percent": 50,
+    "ready_on": "timer",
+    "connected_title": "online", "connected_message": "m_online",
+    "add_food_title": "hot", "add_food_message": "m_add",
+    "turn_food_title": "flip", "turn_food_message": "m_turn",
+    "food_ready_title": "ready", "food_ready_message": "m_ready",
+}
 
 ATTRS = {
     "sensor.g_state": {"device_class": "enum", "friendly_name": "Grill State"},
@@ -25,41 +35,58 @@ ATTRS = {
     "sensor.g_p1_target": {"device_class": "temperature", "friendly_name": "Grill Probe 1 Target"},
     "sensor.g_grill_temp": {"device_class": "temperature", "friendly_name": "Grill Grill Temperature"},
     "binary_sensor.g_lid": {"device_class": "opening", "friendly_name": "Grill Lid"},
+    "binary_sensor.g_connected": {"device_class": "connectivity", "friendly_name": "Grill Connected"},
+}
+
+INITIAL = {
+    "sensor.g_state": "Idle", "sensor.g_left": "unknown", "number.g_cook_time": "10",
+    "number.g_target": "200", "sensor.g_p1": "20", "sensor.g_p1_target": "60",
+    "sensor.g_grill_temp": "300", "binary_sensor.g_lid": "off", "binary_sensor.g_connected": "on",
 }
 
 
-def subst(obj):
-    if isinstance(obj, Input):
-        return INPUTS[obj.name]
-    if isinstance(obj, dict):
-        return {k: subst(v) for k, v in obj.items()}
-    if isinstance(obj, list):
-        return [subst(v) for v in obj]
-    return obj
+def automation(alias, **override):
+    """The blueprint as a plain automation, with notifications turned into events."""
+    inputs = {**INPUTS, **override}
 
-
-def automation(name, alias, **override):
-    data = load_yaml(BP / name)
-    data.pop("blueprint")
-    saved = dict(INPUTS); INPUTS.update(override)
-    cfg = subst(data)
-    INPUTS.clear(); INPUTS.update(saved)
-    cfg["alias"] = alias
-    msg = "{{ full_message }}" if "variables" in cfg else "m"
-    def swap(node):
+    def build(node):
+        if isinstance(node, Input):
+            return inputs[node.name]
         if isinstance(node, dict):
             if node.get("domain") == "mobile_app":
-                return {"event": "fired", "event_data": {"which": alias, "msg": node["message"] if node["message"] == "clear_notification" else msg}}
-            return {k: swap(v) for k, v in node.items()}
+                data = build(node["data"])
+                return {"event": "fired", "event_data": {
+                    "which": alias,
+                    "title": build(node.get("title", "")),
+                    "msg": build(node["message"]),
+                    "tag": data["tag"],
+                    "url": data.get("url", ""),
+                    "click": data.get("clickAction", ""),
+                    "action_uri": data.get("actions", [{}])[0].get("uri", ""),
+                }}
+            return {k: build(v) for k, v in node.items()}
         if isinstance(node, list):
-            return [swap(v) for v in node]
+            return [build(v) for v in node]
         return node
-    cfg["actions"] = swap(cfg["actions"])
+
+    data = load_yaml(BP)
+    data.pop("blueprint")
+    cfg = build(data)
+    cfg["alias"] = alias
     return cfg
 
 
-@pytest.fixture
-async def setup(hass):
+class Sent(list):
+    """Received notifications (event data dicts)."""
+
+    def tags(self, which=None):
+        return [n["tag"] for n in self if which in (None, n["which"]) and n["msg"] != "clear_notification"]
+
+    def clears(self, which=None):
+        return [n["tag"] for n in self if which in (None, n["which"]) and n["msg"] == "clear_notification"]
+
+
+async def _setup(hass, automations):
     from homeassistant.helpers import device_registry as dr, entity_registry as er
     from pytest_homeassistant_custom_component.common import MockConfigEntry
     entry = MockConfigEntry(domain="ninja_woodfire")
@@ -70,22 +97,25 @@ async def setup(hass):
     for eid in ATTRS:
         domain, obj = eid.split(".")
         reg.async_get_or_create(domain, "ninja_woodfire", obj, device_id=dev.id, suggested_object_id=obj, config_entry=entry)
-    events = []
-    MSGS.clear()
-    hass.bus.async_listen("fired", lambda e: events.append(e.data["which"]))
-    hass.bus.async_listen("fired", lambda e: MSGS.append(e.data["msg"]))
-    for eid, st in {"sensor.g_state": "Idle", "sensor.g_left": "unknown", "number.g_cook_time": "10",
-                    "number.g_target": "200", "sensor.g_p1": "20", "sensor.g_p1_target": "60",
-                    "sensor.g_grill_temp": "300", "binary_sensor.g_lid": "off"}.items():
+    sent = Sent()
+    hass.bus.async_listen("fired", lambda e: sent.append(dict(e.data)))
+    for eid, st in INITIAL.items():
         hass.states.async_set(eid, st, ATTRS[eid])
     assert await async_setup_component(hass, "automation", {"automation": [
-        automation("add_food.yaml", "add_food"),
-        automation("turn_food.yaml", "turn"),
-        automation("food_ready.yaml", "ready"),
-        automation("food_ready.yaml", "ready_probe", ready_on="probe"),
+        automation(alias, **override) for alias, override in automations
     ]})
     await hass.async_block_till_done()
-    return events
+    sent.device_id = dev.id
+    return sent
+
+
+@pytest.fixture
+async def setup(hass):
+    return await _setup(hass, [
+        ("all", {}),
+        ("probe", {"ready_on": "probe", "notifications": ["food_ready"]}),
+        ("none", {"notifications": []}),
+    ])
 
 
 async def step(hass, **states):
@@ -96,58 +126,119 @@ async def step(hass, **states):
 
 
 async def test_full_cook(hass, setup):
-    ev = setup
+    sent = setup
     await step(hass, sensor__g_state="Preheating", sensor__g_left="600")
-    assert ev == []
+    assert sent == []
     await step(hass, sensor__g_state="Add food")
-    assert ev == ["add_food"] and MSGS[-1] == "m"
+    assert sent.tags() == ["ninja_woodfire_add_food"]
+    assert sent[-1]["title"] == "hot" and sent[-1]["msg"] == "m_add"
     await step(hass, sensor__g_state="Cooking", sensor__g_left="599")
-    assert ev == ["add_food", "add_food"] and MSGS[-1] == "clear_notification"
+    assert sent.clears() == ["ninja_woodfire_add_food"]
     await step(hass, sensor__g_left="301")
-    assert ev == ["add_food", "add_food"]
+    assert "ninja_woodfire_turn_food" not in sent.tags()
     await step(hass, sensor__g_left="300")
-    assert ev[-1] == "turn" and ev.count("turn") == 1
+    assert sent.tags()[-1] == "ninja_woodfire_turn_food" and sent[-1]["msg"] == "m_turn"
     await step(hass, sensor__g_left="200")
-    assert ev.count("turn") == 1
-    await step(hass, sensor__g_left="60")
-    assert ev[-1] == "turn"
+    assert sent.tags().count("ninja_woodfire_turn_food") == 1
     await step(hass, sensor__g_left="0")
-    assert "ready" not in ev
+    assert "ninja_woodfire_food_ready_timer" not in sent.tags()
     await step(hass, sensor__g_state="Done")
-    assert ev[-1] == "ready"
+    assert sent.tags()[-1] == "ninja_woodfire_food_ready_timer"
+    assert sent[-1]["title"] == "ready" and sent[-1]["msg"] == "m_ready"
     await step(hass, sensor__g_left="unknown")
-    assert ev.count("ready") == 1
+    assert sent.tags().count("ninja_woodfire_food_ready_timer") == 1
+    # Only the automation with everything selected sent anything.
+    assert {n["which"] for n in sent} == {"all"}
+
+
+async def test_every_notification_opens_the_grill(hass, setup):
+    sent = setup
+    await step(hass, sensor__g_state="Add food", sensor__g_left="600")
+    await step(hass, sensor__g_state="Cooking", sensor__g_left="300")
+    await step(hass, sensor__g_state="Done", sensor__g_left="0")
+    url = f"/config/devices/device/{sent.device_id}"
+    notes = [n for n in sent if n["msg"] != "clear_notification"]
+    assert len(notes) == 3
+    assert all(n["url"] == url and n["click"] == url for n in notes)
+
+
+async def test_deselected_notifications_are_not_sent(hass, setup):
+    sent = setup
+    await step(hass, sensor__g_state="Add food", sensor__g_left="600")
+    await step(hass, sensor__g_state="Cooking", sensor__g_left="599", binary_sensor__g_lid="on")
+    await step(hass, sensor__g_left="100", binary_sensor__g_lid="off")
+    await step(hass, sensor__g_state="Done", sensor__g_left="0")
+    await step(hass, binary_sensor__g_lid="on")
+    assert sent.tags("all")
+    assert sent.tags("none") == [] and sent.clears("none") == []
+    # The probe-only automation sends no add food or turn food notification.
+    assert sent.tags("probe") == []
+    assert "ninja_woodfire_add_food" not in sent.clears("probe")
 
 
 async def test_grill_temperature_not_mistaken_for_probe(hass, setup):
-    ev = setup
+    sent = setup
     await step(hass, sensor__g_state="Cooking", sensor__g_left="3000", sensor__g_grill_temp="999")
-    assert "ready" not in ev
+    assert sent.tags("probe") == []
 
 
 async def test_manual_stop_is_silent(hass, setup):
-    ev = setup
+    sent = setup
     await step(hass, sensor__g_state="Cooking", sensor__g_left="3000")
     await step(hass, sensor__g_state="Idle", sensor__g_left="unknown")
-    assert ev == []
+    assert sent == []
 
 
 async def test_probe_reaches_target(hass, setup):
-    ev = setup
+    sent = setup
     await step(hass, sensor__g_state="Cooking", sensor__g_left="3000", sensor__g_p1="59")
-    assert ev == []
+    assert sent == []
     await step(hass, sensor__g_p1="60")
-    assert ev == ["ready_probe"]
-    assert MSGS[-1] == "m (probe 1)"
+    assert sent.tags() == ["ninja_woodfire_food_ready_probe_1"]
+    assert sent[-1]["which"] == "probe" and sent[-1]["msg"] == "m_ready (probe 1)"
 
 
 async def test_food_ready_cleared_when_lid_opens(hass, setup):
-    ev = setup
+    sent = setup
     await step(hass, sensor__g_state="Done", sensor__g_left="0")
-    assert ev.count("ready") == 1 and MSGS[-1] == "m"
+    assert sent.tags() == ["ninja_woodfire_food_ready_timer"]
     await step(hass, binary_sensor__g_lid="on")
-    # Both food-ready automations remove their notifications (timer, probe 1, probe 2).
-    assert ev.count("ready") == 4 and ev.count("ready_probe") == 3
-    assert MSGS[-1] == "clear_notification"
+    expected = ["ninja_woodfire_food_ready_timer", "ninja_woodfire_food_ready_probe_1", "ninja_woodfire_food_ready_probe_2"]
+    assert sent.clears("all") == expected
+    assert sent.clears("probe") == expected
+    assert sent.clears("none") == []
     await step(hass, binary_sensor__g_lid="off")
-    assert ev.count("ready") == 4
+    assert len(sent.clears()) == 6
+
+
+async def test_connected_after_being_offline(hass, setup, freezer):
+    sent = setup
+    await step(hass, binary_sensor__g_connected="off")
+    # Nothing was shown yet, the clear is harmless.
+    assert sent.clears("all") == ["ninja_woodfire_connected"]
+    freezer.tick(timedelta(minutes=5))
+    await step(hass, binary_sensor__g_connected="on")
+    assert sent.tags() == ["ninja_woodfire_connected"]
+    note = sent[-1]
+    url = f"/config/devices/device/{sent.device_id}"
+    assert note["which"] == "all" and note["title"] == "online" and note["msg"] == "m_online"
+    assert note["url"] == url and note["click"] == url and note["action_uri"] == url
+    # Going offline removes the notification again.
+    await step(hass, binary_sensor__g_connected="off")
+    assert sent.clears("all") == ["ninja_woodfire_connected"] * 2
+    assert sent.clears("none") == [] and sent.clears("probe") == []
+
+
+async def test_no_connected_notification_after_restart(hass, setup, freezer):
+    sent = setup
+    # After a Home Assistant restart the sensor comes from unavailable ...
+    await step(hass, binary_sensor__g_connected="unavailable")
+    freezer.tick(timedelta(minutes=5))
+    await step(hass, binary_sensor__g_connected="on")
+    # ... or the integration starts with "off" and sees the grill seconds later.
+    await step(hass, binary_sensor__g_connected="unavailable")
+    await step(hass, binary_sensor__g_connected="off")
+    freezer.tick(timedelta(seconds=5))
+    await step(hass, binary_sensor__g_connected="on")
+    assert sent.tags() == []
+    assert sent.clears() == []
