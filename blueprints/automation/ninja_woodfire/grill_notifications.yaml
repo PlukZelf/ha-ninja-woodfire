@@ -82,7 +82,10 @@ blueprint:
       input:
         connected_title:
           name: Title
-          default: 🔥 Grill is online
+          description: >-
+            {{ grill_name }} is replaced by the name of your grill. You can
+            use it in the message too.
+          default: "🔥 {{ grill_name }} is online"
           selector:
             text:
         connected_message:
@@ -97,7 +100,10 @@ blueprint:
       input:
         add_food_title:
           name: Title
-          default: 🔥 Grill is hot!
+          description: >-
+            {{ grill_name }} is replaced by the name of your grill. You can
+            use it in the message too.
+          default: "🔥 {{ grill_name }} is hot!"
           selector:
             text:
         add_food_message:
@@ -112,7 +118,10 @@ blueprint:
       input:
         turn_food_title:
           name: Title
-          default: 🔄 Flip time!
+          description: >-
+            {{ grill_name }} is replaced by the name of your grill. You can
+            use it in the message too.
+          default: "🔄 {{ grill_name }}: flip time!"
           selector:
             text:
         turn_food_message:
@@ -127,7 +136,10 @@ blueprint:
       input:
         food_ready_title:
           name: Title
-          default: 🍽️ Food is ready!
+          description: >-
+            {{ grill_name }} is replaced by the name of your grill. You can
+            use it in the message too.
+          default: "🍽️ {{ grill_name }}: food is ready!"
           selector:
             text:
         food_ready_message:
@@ -213,6 +225,9 @@ variables:
   open_page: !input open_page
   grill_url: >-
     {{ open_page | trim if open_page | trim else '/config/devices/device/' ~ grill }}
+  # The grill's name in Home Assistant (your own name for the device, if set).
+  grill_name: >-
+    {{ device_attr(grill, 'name_by_user') or device_attr(grill, 'name') or 'Grill' }}
   # True for a short while after the grill came back in range. A grill that
   # drops out and comes back would otherwise repeat "add food", "flip" and
   # "food ready" for a state it was already in.
@@ -252,7 +267,8 @@ actions:
               notification_icon: mdi:grill
               color: "#F59E0B"
               channel: Ninja Woodfire
-              tag: ninja_woodfire_connected
+              # One notification per grill, so a second grill does not replace the first.
+              tag: "ninja_woodfire_connected_{{ grill }}"
       # Grill offline: remove the "online" notification again.
       - conditions:
           - condition: trigger
@@ -267,7 +283,7 @@ actions:
             device_id: !input notify_device
             message: clear_notification
             data:
-              tag: ninja_woodfire_connected
+              tag: "ninja_woodfire_connected_{{ grill }}"
       - conditions:
           - condition: trigger
             id: add_food
@@ -287,7 +303,7 @@ actions:
               color: "#F59E0B"
               channel: Ninja Woodfire
               importance: high
-              tag: ninja_woodfire_add_food
+              tag: "ninja_woodfire_add_food_{{ grill }}"
               # iOS: break through Focus as a time-sensitive notification.
               push:
                 interruption-level: time-sensitive
@@ -303,7 +319,7 @@ actions:
             device_id: !input notify_device
             message: clear_notification
             data:
-              tag: ninja_woodfire_add_food
+              tag: "ninja_woodfire_add_food_{{ grill }}"
       - conditions:
           - condition: trigger
             id: turn_food
@@ -323,7 +339,7 @@ actions:
               color: "#FFB300"
               channel: Ninja Woodfire
               importance: high
-              tag: ninja_woodfire_turn_food
+              tag: "ninja_woodfire_turn_food_{{ grill }}"
               # iOS: break through Focus as a time-sensitive notification.
               push:
                 interruption-level: time-sensitive
@@ -362,8 +378,8 @@ actions:
               color: "#43A047"
               channel: Ninja Woodfire
               importance: high
-              # One notification per probe, so the second does not replace the first.
-              tag: "ninja_woodfire_food_ready_{{ trigger.id | replace(' ', '_') }}"
+              # One notification per grill and probe, so the second does not replace the first.
+              tag: "ninja_woodfire_food_ready_{{ trigger.id | replace(' ', '_') }}_{{ grill }}"
               # iOS: break through Focus as a time-sensitive notification.
               push:
                 interruption-level: time-sensitive
@@ -379,19 +395,19 @@ actions:
             device_id: !input notify_device
             message: clear_notification
             data:
-              tag: ninja_woodfire_food_ready_timer
+              tag: "ninja_woodfire_food_ready_timer_{{ grill }}"
           - domain: mobile_app
             type: notify
             device_id: !input notify_device
             message: clear_notification
             data:
-              tag: ninja_woodfire_food_ready_probe_1
+              tag: "ninja_woodfire_food_ready_probe_1_{{ grill }}"
           - domain: mobile_app
             type: notify
             device_id: !input notify_device
             message: clear_notification
             data:
-              tag: ninja_woodfire_food_ready_probe_2
+              tag: "ninja_woodfire_food_ready_probe_2_{{ grill }}"
       # Never runs. It only names the grill, so this automation is listed
       # under "Related" on the grill's device page (Home Assistant finds
       # devices in the actions, not in the template triggers above).
@@ -418,4 +434,4 @@ actions:
         device_id: !input notify_device
         message: clear_notification
         data:
-          tag: ninja_woodfire_turn_food
+          tag: "ninja_woodfire_turn_food_{{ grill }}"
