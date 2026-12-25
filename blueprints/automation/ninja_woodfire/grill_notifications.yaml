@@ -250,7 +250,7 @@ actions:
                   uri: "{{ grill_url }}"
               # Android: icon, colour, own notification channel.
               notification_icon: mdi:grill
-              color: "#FF6D00"
+              color: "#F59E0B"
               channel: Ninja Woodfire
               tag: ninja_woodfire_connected
       # Grill offline: remove the "online" notification again.
@@ -284,7 +284,7 @@ actions:
               clickAction: "{{ grill_url }}"
               # Android: icon, colour, own notification channel, shown on top.
               notification_icon: mdi:fire
-              color: "#FF6D00"
+              color: "#F59E0B"
               channel: Ninja Woodfire
               importance: high
               tag: ninja_woodfire_add_food

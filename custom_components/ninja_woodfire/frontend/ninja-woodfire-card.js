@@ -47,6 +47,9 @@ ha-card { overflow: hidden; background: var(--nw-bg); color: var(--nw-fg); borde
 .strip { height: 6px; background: linear-gradient(180deg, #F59E0B, #EA580C); }
 .body { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px; }
 .head { display: flex; align-items: center; gap: 12px; }
+.link { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
+.link[data-device] { cursor: pointer; }
+.link[data-device]:hover .title { text-decoration: underline; }
 .head img { width: 42px; height: 42px; object-fit: contain; flex: none; }
 .titles { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .title { font-size: 17px; font-weight: 700; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -274,8 +277,9 @@ class NinjaWoodfireCard extends HTMLElement {
 
     const logo = `<img src="/ninja_woodfire/brand/${dark ? "dark_icon" : "icon"}@2x.png" alt="">`;
     const chip = online ? state : state === "Off" ? "Off" : "Out of range";
-    parts.push(`<div class="head">${logo}<div class="titles"><span class="title">${esc(title)}</span>
-      <span class="sub">${esc(this._subtitle(state, online))}</span></div>
+    const open = this._grill.device_id ? ` data-device="${esc(this._grill.device_id)}" title="Open the device page"` : "";
+    parts.push(`<div class="head"><div class="link"${open}>${logo}<div class="titles"><span class="title">${esc(title)}</span>
+      <span class="sub">${esc(this._subtitle(state, online))}</span></div></div>
       <span class="chip ${STATUS_STYLE[chip] || "neutral"}">${esc(chip)}</span></div>`);
 
     if (!online) {
@@ -476,6 +480,12 @@ class NinjaWoodfireCard extends HTMLElement {
   }
 
   _onClick(ev) {
+    const link = ev.target.closest("[data-device]");
+    if (link) {
+      history.pushState(null, "", `/config/devices/device/${link.dataset.device}`);
+      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+      return;
+    }
     const el = ev.target.closest("button");
     if (!el) return;
     const d = el.dataset;

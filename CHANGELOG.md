@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog, and this project follows semantic versioning (0.x releases).
 
+## Unreleased
+
+### Added
+
+- Dashboard card: tap the grill's logo or name to open its device page.
+
+### Changed
+
+- The "Grill online" and "Add food" notifications use the card's orange
+  instead of a colour that Android shows as red.
+
 ## 0.9.0
 
 ### Added
