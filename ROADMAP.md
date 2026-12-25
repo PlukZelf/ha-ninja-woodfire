@@ -8,6 +8,10 @@ Open items. For what the integration does today, see [README.md](README.md).
 - [ ] Find out whether the grill reports error codes anywhere Home Assistant can read it. None seen yet ("lid or grill" is a warning, not an error code; header[2] was 10 then, which may also show up with real errors).
 - [ ] Display messages 3 and 5 (header field h17) have not been seen yet (2 "lid or grill", 15 and 13, "add food" and "done" in a probe cook, were found 24-12-2026); 8 was seen once, about 2 seconds before the grill went idle after a stopped probe cook (possibly "End"). The app's phase labels include "infusion" and "resting", which may be among them.
 
+## Control
+
+- [ ] Check the manual probe target range on the grill's panel (turn the value all the way down and up). Home Assistant now allows 40–99 °C, which was never checked against the grill; a target of 8 °C sent over Bluetooth was accepted.
+
 ## Devices
 
 - [ ] Test with other Ninja Woodfire models and document which ones work, including Air Crisp and Broil on models that have them.
