@@ -57,7 +57,7 @@ blueprint:
         select:
           multiple: true
           options:
-            - label: 🔥 Grill online
+            - label: 🟢 Grill online
               value: connected
             - label: 🔥 Preheat ready / add food
               value: add_food
@@ -85,7 +85,7 @@ blueprint:
           description: >-
             {{ grill_name }} is replaced by the name of your grill. You can
             use it in the message too.
-          default: "🔥 {{ grill_name }} is online"
+          default: "🟢 {{ grill_name }} is online"
           selector:
             text:
         connected_message:

@@ -262,7 +262,7 @@ async def test_connected_shows_the_grill_name(hass, freezer):
         await step(hass, binary_sensor__g_connected="off")
         freezer.tick(timedelta(minutes=5))
         await step(hass, binary_sensor__g_connected="on")
-        assert sent[-1]["title"] == f"🔥 {name} is online"
+        assert sent[-1]["title"] == f"🟢 {name} is online"
 
 
 async def test_every_title_shows_the_grill_name(hass):

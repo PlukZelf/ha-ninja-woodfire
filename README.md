@@ -216,7 +216,7 @@ After importing, create an automation from the blueprint and pick your grill and
 
 | Notification | Sent when |
 |---|---|
-| 🔥 Grill online | the grill comes online after being offline for at least a minute; tap it (or "Open grill") to go straight to the grill in Home Assistant. Not sent when Home Assistant restarts. Removed when the grill goes offline |
+| 🟢 Grill online | the grill comes online after being offline for at least a minute; tap it (or "Open grill") to go straight to the grill in Home Assistant. Not sent when Home Assistant restarts. Removed when the grill goes offline |
 | 🔥 Preheat ready / add food | the grill is at temperature and shows "add food"; the notification disappears when you open the lid |
 | 🔄 Turn food | the grill shows "flip" (halfway through the cook); removed when you open the lid or the cook ends |
 | 🍽️ Food ready | a probe reaches its target (a manual target or a food/doneness preset), or the grill shows "done" at the end of the cook; works for timed and probe cooks without changing anything (a probe cook gives one notification, not two); the notification disappears when you open the lid |

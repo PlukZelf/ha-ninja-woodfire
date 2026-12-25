@@ -17,6 +17,8 @@ The format is based on Keep a Changelog, and this project follows semantic versi
 
 - The "Grill online" and "Add food" notifications use the card's orange
   instead of a colour that Android shows as red.
+- The "Grill online" notification has a green dot instead of a flame: the grill
+  is still cold at that point.
 
 ## 0.9.0
 
