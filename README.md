@@ -208,11 +208,11 @@ If the card does not show up right after installing or updating, reload the brow
 
 ## Notifications
 
-A ready-made automation blueprint covers all grill notifications in one go: it sends them to your phone (Home Assistant Companion app), with their own icon and colour on Android and as time-sensitive notifications on iOS. Click the button to import it into your Home Assistant:
+A ready-made automation blueprint covers all grill notifications in one go: it sends them to one or more phones (Home Assistant Companion app), with their own icon and colour on Android and as time-sensitive notifications on iOS. Click the button to import it into your Home Assistant:
 
 [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FPlukZelf%2Fha-ninja-woodfire%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fninja_woodfire%2Fgrill_notifications.yaml)
 
-After importing, create an automation from the blueprint and pick your grill and your phone; the blueprint finds the right sensors itself. Then tick the notifications you want (all are on by default):
+After importing, create an automation from the blueprint and pick your grill and your phone or phones; the blueprint finds the right sensors itself. Then tick the notifications you want (all are on by default):
 
 | Notification | Sent when |
 |---|---|

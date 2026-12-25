@@ -9,6 +9,8 @@ The format is based on Keep a Changelog, and this project follows semantic versi
 ### Added
 
 - Dashboard card: tap the grill's logo or name to open its device page.
+- Notifications blueprint: choose more than one phone. An existing automation
+  keeps working with its phone.
 - Notifications show the name of the grill, and each grill has its own, so two
   grills no longer replace each other's notifications. Use `{{ grill_name }}`
   in a title or message of your own. Re-import the blueprint to get this.

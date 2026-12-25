@@ -1,7 +1,7 @@
 blueprint:
   name: Ninja Woodfire – grill notifications
   description: >-
-    Sends notifications about your Ninja Woodfire grill to your phone. Choose
+    Sends notifications about your Ninja Woodfire grill to one or more phones. Choose
     which ones you want (all are on by default):
 
 
@@ -39,10 +39,13 @@ blueprint:
           filter:
             integration: ninja_woodfire
     notify_device:
-      name: Phone
-      description: Device with the Home Assistant Companion app that receives the notifications.
+      name: Phones
+      description: >-
+        One or more devices with the Home Assistant Companion app that receive
+        the notifications.
       selector:
         device:
+          multiple: true
           filter:
             integration: mobile_app
     notifications:
@@ -220,6 +223,16 @@ triggers:
 variables:
   notifications: !input notifications
   food_ready_message: !input food_ready_message
+  # The notify action of each chosen phone. An automation made when only one
+  # phone could be chosen has a single device id instead of a list.
+  notify_device: !input notify_device
+  notify_actions: >-
+    {% set ns = namespace(actions=[]) %}
+    {% for phone in ([notify_device] if notify_device is string else notify_device) %}
+      {% set name = device_attr(phone, 'name') %}
+      {% if name %}{% set ns.actions = ns.actions + ['notify.' ~ (('mobile_app_' ~ name) | slugify)] %}{% endif %}
+    {% endfor %}
+    {{ ns.actions }}
   # Tapping a notification opens the page chosen under "Open on tap", or the
   # grill's device page when that is empty.
   open_page: !input open_page
@@ -236,202 +249,206 @@ variables:
     {{ c | count > 0 and c[0].state == 'on' and (now() - c[0].last_changed).total_seconds() < 15 }}
 
 actions:
-  - choose:
-      # Grill online: only after it was really offline (off for at least a
-      # minute), so restarting Home Assistant or reloading the integration
-      # does not send it (unavailable -> off -> on within seconds).
-      - conditions:
-          - condition: trigger
-            id: connected
-          - condition: template
-            value_template: >-
-              {{ 'connected' in notifications
-                 and trigger.from_state is not none and trigger.to_state is not none
-                 and trigger.from_state.state == 'off'
-                 and as_timestamp(trigger.to_state.last_changed) - as_timestamp(trigger.from_state.last_changed) >= 60 }}
-        sequence:
-          - domain: mobile_app
-            type: notify
-            device_id: !input notify_device
-            title: !input connected_title
-            message: !input connected_message
-            data:
-              # Tap the notification to open the grill (iOS: url, Android: clickAction).
-              url: "{{ grill_url }}"
-              clickAction: "{{ grill_url }}"
-              actions:
-                - action: URI
-                  title: Open grill
-                  uri: "{{ grill_url }}"
-              # Android: icon, colour, own notification channel.
-              notification_icon: mdi:grill
-              color: "#F59E0B"
-              channel: Ninja Woodfire
-              # One notification per grill, so a second grill does not replace the first.
-              tag: "ninja_woodfire_connected_{{ grill }}"
-      # Grill offline: remove the "online" notification again.
-      - conditions:
-          - condition: trigger
-            id: disconnected
-          - condition: template
-            value_template: >-
-              {{ 'connected' in notifications
-                 and trigger.from_state is not none and trigger.from_state.state == 'on' }}
-        sequence:
-          - domain: mobile_app
-            type: notify
-            device_id: !input notify_device
-            message: clear_notification
-            data:
-              tag: "ninja_woodfire_connected_{{ grill }}"
-      - conditions:
-          - condition: trigger
-            id: add_food
-          - condition: template
-            value_template: "{{ 'add_food' in notifications and not reconnected }}"
-        sequence:
-          - domain: mobile_app
-            type: notify
-            device_id: !input notify_device
-            title: !input add_food_title
-            message: !input add_food_message
-            data:
-              url: "{{ grill_url }}"
-              clickAction: "{{ grill_url }}"
-              # Android: icon, colour, own notification channel, shown on top.
-              notification_icon: mdi:fire
-              color: "#F59E0B"
-              channel: Ninja Woodfire
-              importance: high
-              tag: "ninja_woodfire_add_food_{{ grill }}"
-              # iOS: break through Focus as a time-sensitive notification.
-              push:
-                interruption-level: time-sensitive
-      - conditions:
-          - condition: trigger
-            id: add_food_done
-          - condition: template
-            value_template: "{{ 'add_food' in notifications }}"
-        sequence:
-          # Remove the notification again once the food is in.
-          - domain: mobile_app
-            type: notify
-            device_id: !input notify_device
-            message: clear_notification
-            data:
-              tag: "ninja_woodfire_add_food_{{ grill }}"
-      - conditions:
-          - condition: trigger
-            id: turn_food
-          - condition: template
-            value_template: "{{ 'turn_food' in notifications and not reconnected }}"
-        sequence:
-          - domain: mobile_app
-            type: notify
-            device_id: !input notify_device
-            title: !input turn_food_title
-            message: !input turn_food_message
-            data:
-              url: "{{ grill_url }}"
-              clickAction: "{{ grill_url }}"
-              # Android: icon, colour, own notification channel, shown on top.
-              notification_icon: mdi:autorenew
-              color: "#FFB300"
-              channel: Ninja Woodfire
-              importance: high
-              tag: "ninja_woodfire_turn_food_{{ grill }}"
-              # iOS: break through Focus as a time-sensitive notification.
-              push:
-                interruption-level: time-sensitive
-      - conditions:
-          - condition: trigger
-            id:
-              - timer
-              - probe 1
-              - probe 2
-          - condition: template
-            value_template: "{{ 'food_ready' in notifications and not reconnected }}"
-          # "done" after a probe cook: the probe notification was already sent.
-          - condition: template
-            value_template: >-
-              {% if trigger.id != 'timer' %}true{% else %}
-              {% set ents = expand(device_entities(grill)) | selectattr('domain', 'in', ['sensor', 'number']) | list %}
-              {% set ns = namespace(reached=false) %}
-              {% for n in ['1', '2'] %}
-                {% set temp = ents | selectattr('attributes.friendly_name', 'search', 'Probe ' ~ n ~ ' Temperature$') | map(attribute='state') | first | default('') | float(-1000) %}
-                {% set target = ents | selectattr('attributes.friendly_name', 'search', 'Probe ' ~ n ~ ' Target$') | map(attribute='state') | first | default('') | float(1000) %}
-                {% if temp >= target %}{% set ns.reached = true %}{% endif %}
-              {% endfor %}
-              {{ not ns.reached }}{% endif %}
-        sequence:
-          - domain: mobile_app
-            type: notify
-            device_id: !input notify_device
-            title: !input food_ready_title
-            message: >-
-              {{ food_ready_message ~ (' (' ~ trigger.id ~ ')' if trigger.id != 'timer' else '') }}
-            data:
-              url: "{{ grill_url }}"
-              clickAction: "{{ grill_url }}"
-              # Android: icon, colour, own notification channel, shown on top.
-              notification_icon: mdi:silverware-fork-knife
-              color: "#43A047"
-              channel: Ninja Woodfire
-              importance: high
-              # One notification per grill and probe, so the second does not replace the first.
-              tag: "ninja_woodfire_food_ready_{{ trigger.id | replace(' ', '_') }}_{{ grill }}"
-              # iOS: break through Focus as a time-sensitive notification.
-              push:
-                interruption-level: time-sensitive
-      - conditions:
-          - condition: trigger
-            id: lid_opened
-          - condition: template
-            value_template: "{{ 'food_ready' in notifications }}"
-        sequence:
-          # Remove the food-ready notifications again.
-          - domain: mobile_app
-            type: notify
-            device_id: !input notify_device
-            message: clear_notification
-            data:
-              tag: "ninja_woodfire_food_ready_timer_{{ grill }}"
-          - domain: mobile_app
-            type: notify
-            device_id: !input notify_device
-            message: clear_notification
-            data:
-              tag: "ninja_woodfire_food_ready_probe_1_{{ grill }}"
-          - domain: mobile_app
-            type: notify
-            device_id: !input notify_device
-            message: clear_notification
-            data:
-              tag: "ninja_woodfire_food_ready_probe_2_{{ grill }}"
-      # Never runs. It only names the grill, so this automation is listed
-      # under "Related" on the grill's device page (Home Assistant finds
-      # devices in the actions, not in the template triggers above).
-      - conditions:
-          - condition: template
-            value_template: "{{ false }}"
-        sequence:
-          - action: homeassistant.update_entity
-            target:
-              device_id: !input grill
-  # Remove the turn-food notification when the lid opens (the food is being
-  # turned) or the cook ends. Separate from the choose above, which runs only
-  # one branch.
+  # Never runs. It only names the grill, so this automation is listed under
+  # "Related" on the grill's device page (Home Assistant finds devices in the
+  # actions, but not in the template triggers above or inside a repeat).
   - if:
-      - condition: trigger
-        id:
-          - lid_opened
-          - cook_ended
       - condition: template
-        value_template: "{{ 'turn_food' in notifications }}"
+        value_template: "{{ false }}"
     then:
-      - domain: mobile_app
-        type: notify
-        device_id: !input notify_device
-        message: clear_notification
-        data:
-          tag: "ninja_woodfire_turn_food_{{ grill }}"
+      - action: homeassistant.update_entity
+        target:
+          device_id: !input grill
+  # Everything below is done for each phone.
+  - repeat:
+      for_each: "{{ notify_actions }}"
+      sequence:
+        - choose:
+            # Grill online: only after it was really offline (off for at least a
+            # minute), so restarting Home Assistant or reloading the integration
+            # does not send it (unavailable -> off -> on within seconds).
+            - conditions:
+                - condition: trigger
+                  id: connected
+                - condition: template
+                  value_template: >-
+                    {{ 'connected' in notifications
+                       and trigger.from_state is not none and trigger.to_state is not none
+                       and trigger.from_state.state == 'off'
+                       and as_timestamp(trigger.to_state.last_changed) - as_timestamp(trigger.from_state.last_changed) >= 60 }}
+              sequence:
+                - action: "{{ repeat.item }}"
+                  continue_on_error: true
+                  data:
+                    title: !input connected_title
+                    message: !input connected_message
+                    data:
+                      # Tap the notification to open the grill (iOS: url, Android: clickAction).
+                      url: "{{ grill_url }}"
+                      clickAction: "{{ grill_url }}"
+                      actions:
+                        - action: URI
+                          title: Open grill
+                          uri: "{{ grill_url }}"
+                      # Android: icon, colour, own notification channel.
+                      notification_icon: mdi:grill
+                      color: "#F59E0B"
+                      channel: Ninja Woodfire
+                      # One notification per grill, so a second grill does not replace the first.
+                      tag: "ninja_woodfire_connected_{{ grill }}"
+            # Grill offline: remove the "online" notification again.
+            - conditions:
+                - condition: trigger
+                  id: disconnected
+                - condition: template
+                  value_template: >-
+                    {{ 'connected' in notifications
+                       and trigger.from_state is not none and trigger.from_state.state == 'on' }}
+              sequence:
+                - action: "{{ repeat.item }}"
+                  continue_on_error: true
+                  data:
+                    message: clear_notification
+                    data:
+                      tag: "ninja_woodfire_connected_{{ grill }}"
+            - conditions:
+                - condition: trigger
+                  id: add_food
+                - condition: template
+                  value_template: "{{ 'add_food' in notifications and not reconnected }}"
+              sequence:
+                - action: "{{ repeat.item }}"
+                  continue_on_error: true
+                  data:
+                    title: !input add_food_title
+                    message: !input add_food_message
+                    data:
+                      url: "{{ grill_url }}"
+                      clickAction: "{{ grill_url }}"
+                      # Android: icon, colour, own notification channel, shown on top.
+                      notification_icon: mdi:fire
+                      color: "#F59E0B"
+                      channel: Ninja Woodfire
+                      importance: high
+                      tag: "ninja_woodfire_add_food_{{ grill }}"
+                      # iOS: break through Focus as a time-sensitive notification.
+                      push:
+                        interruption-level: time-sensitive
+            - conditions:
+                - condition: trigger
+                  id: add_food_done
+                - condition: template
+                  value_template: "{{ 'add_food' in notifications }}"
+              sequence:
+                # Remove the notification again once the food is in.
+                - action: "{{ repeat.item }}"
+                  continue_on_error: true
+                  data:
+                    message: clear_notification
+                    data:
+                      tag: "ninja_woodfire_add_food_{{ grill }}"
+            - conditions:
+                - condition: trigger
+                  id: turn_food
+                - condition: template
+                  value_template: "{{ 'turn_food' in notifications and not reconnected }}"
+              sequence:
+                - action: "{{ repeat.item }}"
+                  continue_on_error: true
+                  data:
+                    title: !input turn_food_title
+                    message: !input turn_food_message
+                    data:
+                      url: "{{ grill_url }}"
+                      clickAction: "{{ grill_url }}"
+                      # Android: icon, colour, own notification channel, shown on top.
+                      notification_icon: mdi:autorenew
+                      color: "#FFB300"
+                      channel: Ninja Woodfire
+                      importance: high
+                      tag: "ninja_woodfire_turn_food_{{ grill }}"
+                      # iOS: break through Focus as a time-sensitive notification.
+                      push:
+                        interruption-level: time-sensitive
+            - conditions:
+                - condition: trigger
+                  id:
+                    - timer
+                    - probe 1
+                    - probe 2
+                - condition: template
+                  value_template: "{{ 'food_ready' in notifications and not reconnected }}"
+                # "done" after a probe cook: the probe notification was already sent.
+                - condition: template
+                  value_template: >-
+                    {% if trigger.id != 'timer' %}true{% else %}
+                    {% set ents = expand(device_entities(grill)) | selectattr('domain', 'in', ['sensor', 'number']) | list %}
+                    {% set ns = namespace(reached=false) %}
+                    {% for n in ['1', '2'] %}
+                      {% set temp = ents | selectattr('attributes.friendly_name', 'search', 'Probe ' ~ n ~ ' Temperature$') | map(attribute='state') | first | default('') | float(-1000) %}
+                      {% set target = ents | selectattr('attributes.friendly_name', 'search', 'Probe ' ~ n ~ ' Target$') | map(attribute='state') | first | default('') | float(1000) %}
+                      {% if temp >= target %}{% set ns.reached = true %}{% endif %}
+                    {% endfor %}
+                    {{ not ns.reached }}{% endif %}
+              sequence:
+                - action: "{{ repeat.item }}"
+                  continue_on_error: true
+                  data:
+                    title: !input food_ready_title
+                    message: >-
+                      {{ food_ready_message ~ (' (' ~ trigger.id ~ ')' if trigger.id != 'timer' else '') }}
+                    data:
+                      url: "{{ grill_url }}"
+                      clickAction: "{{ grill_url }}"
+                      # Android: icon, colour, own notification channel, shown on top.
+                      notification_icon: mdi:silverware-fork-knife
+                      color: "#43A047"
+                      channel: Ninja Woodfire
+                      importance: high
+                      # One notification per grill and probe, so the second does not replace the first.
+                      tag: "ninja_woodfire_food_ready_{{ trigger.id | replace(' ', '_') }}_{{ grill }}"
+                      # iOS: break through Focus as a time-sensitive notification.
+                      push:
+                        interruption-level: time-sensitive
+            - conditions:
+                - condition: trigger
+                  id: lid_opened
+                - condition: template
+                  value_template: "{{ 'food_ready' in notifications }}"
+              sequence:
+                # Remove the food-ready notifications again.
+                - action: "{{ repeat.item }}"
+                  continue_on_error: true
+                  data:
+                    message: clear_notification
+                    data:
+                      tag: "ninja_woodfire_food_ready_timer_{{ grill }}"
+                - action: "{{ repeat.item }}"
+                  continue_on_error: true
+                  data:
+                    message: clear_notification
+                    data:
+                      tag: "ninja_woodfire_food_ready_probe_1_{{ grill }}"
+                - action: "{{ repeat.item }}"
+                  continue_on_error: true
+                  data:
+                    message: clear_notification
+                    data:
+                      tag: "ninja_woodfire_food_ready_probe_2_{{ grill }}"
+        # Remove the turn-food notification when the lid opens (the food is being
+        # turned) or the cook ends. Separate from the choose above, which runs only
+        # one branch.
+        - if:
+            - condition: trigger
+              id:
+                - lid_opened
+                - cook_ended
+            - condition: template
+              value_template: "{{ 'turn_food' in notifications }}"
+          then:
+            - action: "{{ repeat.item }}"
+              continue_on_error: true
+              data:
+                message: clear_notification
+                data:
+                  tag: "ninja_woodfire_turn_food_{{ grill }}"

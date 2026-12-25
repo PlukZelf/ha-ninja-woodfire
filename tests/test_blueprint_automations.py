@@ -46,7 +46,7 @@ INITIAL = {
 }
 
 
-def automation(alias, **override):
+def automation(alias, real_notify=False, **override):
     """The blueprint as a plain automation, with notifications turned into events."""
     inputs = {**INPUTS, **override}
 
@@ -54,7 +54,8 @@ def automation(alias, **override):
         if isinstance(node, Input):
             return inputs[node.name]
         if isinstance(node, dict):
-            if node.get("domain") == "mobile_app":
+            if node.get("action") == "{{ repeat.item }}" and not real_notify:
+                node = node["data"]
                 data = build(node["data"])
                 return {"event": "fired", "event_data": {
                     "which": alias,
@@ -87,6 +88,17 @@ class Sent(list):
         return [n["tag"] for n in self if which in (None, n["which"]) and n["msg"] == "clear_notification"]
 
 
+def _phone(hass, name):
+    """A phone with the Companion app; returns its device id."""
+    from homeassistant.helpers import device_registry as dr
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    entry = MockConfigEntry(domain="mobile_app")
+    entry.add_to_hass(hass)
+    return dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={("mobile_app", name)}, name=name
+    ).id
+
+
 async def _setup(hass, automations):
     from homeassistant.helpers import device_registry as dr, entity_registry as er
     from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -94,6 +106,7 @@ async def _setup(hass, automations):
     entry.add_to_hass(hass)
     dev = dr.async_get(hass).async_get_or_create(config_entry_id=entry.entry_id, identifiers={("ninja_woodfire", "AA")})
     INPUTS["grill"] = dev.id
+    INPUTS["notify_device"] = _phone(hass, "Pixel 7a")
     reg = er.async_get(hass)
     for eid in ATTRS:
         domain, obj = eid.split(".")
@@ -347,3 +360,26 @@ async def test_open_page_replaces_the_device_page(hass):
     await step(hass, sensor__g_state="Add food", sensor__g_left="600")
     note = sent[-1]
     assert note["url"] == "/dashboard-grill/0" and note["click"] == "/dashboard-grill/0"
+
+
+async def test_several_phones(hass):
+    from homeassistant.exceptions import HomeAssistantError
+    from homeassistant.helpers import device_registry as dr
+    from pytest_homeassistant_custom_component.common import async_mock_service
+    first, second = _phone(hass, "Anna's iPhone"), _phone(hass, "Tablet")
+    # A phone renamed in Home Assistant keeps its notify action.
+    dr.async_get(hass).async_update_device(second, name_by_user="Kitchen")
+    # The first phone fails; the second still gets its notification.
+    calls = [
+        async_mock_service(hass, "notify", "mobile_app_anna_s_iphone", raise_exception=HomeAssistantError("x")),
+        async_mock_service(hass, "notify", "mobile_app_tablet"),
+    ]
+    await _setup(hass, [("all", {"real_notify": True, "notify_device": [first, "removed_phone", second]})])
+    await step(hass, sensor__g_state="Add food")
+    await step(hass, sensor__g_state="Cooking", binary_sensor__g_lid="on")
+    for phone in calls:
+        assert phone[0].data["title"] == "hot" and phone[0].data["message"] == "m_add"
+        assert phone[0].data["data"]["push"] == {"interruption-level": "time-sensitive"}
+        assert phone[1].data["message"] == "clear_notification"
+        assert phone[1].data["data"]["tag"] == phone[0].data["data"]["tag"]
+    assert len(calls[0]) == len(calls[1])

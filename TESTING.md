@@ -106,7 +106,7 @@ All tests must pass before a release.
 | `tests/test_control.py` | The control logic, with the Bluetooth command replaced by a recorder: changes while idle only update the cook plan and send nothing; Start Cook sends the plan; explicit start values override the plan; the limits of each cook mode (temperature range and steps, Grill levels, Smoke's cold setting, cook time) and refusals outside them; a mode change moves temperature and time into the new range; Smoke always uses woodfire; Air Crisp and Broil are refused; Start is refused while cooking; a change while cooking keeps the other settings and the time left; woodfire of a running cook comes from the grill and cannot be changed; all cook phases count as cooking and `Done` as idle; Stop sends the stop command and is refused while idle. |
 | `tests/test_gatt_crypto.py` | Command message encoding, using a fake address: key derivation is deterministic; parsing of a Bluetooth address; reading the counter from the grill's connection message and rejecting foreign or short messages; the cook command carries the counter, mode, temperature, time and woodfire fields; probe targets (manual and preset) in the cook command, and all zeros without a probe target; the authentication message fields; random parts differ for every message. |
 | `tests/test_integration.py` | The integration in a running Home Assistant with a simulated grill. Setup: discovery, other devices ignored, already configured, manual address, renaming keeps the Connect setting, all entities created, obsolete entities removed, removing and adding the integration again, unloading. Monitoring: every cook phase (Idle, Igniting, Preheating, Add food, Cooking, Turn food, Resting, Done, Lid or grill), lid, Grill HI target, number limits per mode, grill temperature in °F converted, probes with manual targets and presets (and an unknown preset), Off when the grill goes out of range. Probe controls: only available while the probe is plugged in, set during a cook, kept when the cook is changed, an idle probe target sent with Start Cook, the manual target range. Connect switch, the passive-scanning Repair issue, the diagnostics download. Control through the entities: the idle cook plan, changes during a cook, Start and Stop, refusals with an error message, Woodfire refused during a cook and unavailable for a cook started on the grill, a failing Bluetooth command. The `start_cook` action: plain, with `device_id`, invalid values, refused while cooking. |
-| `tests/test_blueprint_automations.py` | The notification blueprint as real automations on a simulated grill: grill online (with the grill's name and a link to its device page) after being offline but not after a restart, add food sent and cleared when the lid opens, turn food when the grill shows "flip" and cleared when the lid opens or the cook ends, food ready on "done" or per probe (one notification for a probe cook, not two) and cleared when the lid opens, every notification shows the grill's name and opens the device page, nothing for deselected notifications, no notification when you stop the cook yourself, no repeated notifications when the grill comes back in range, the grill temperature not mistaken for a probe, and the automation is related to the grill's device. |
+| `tests/test_blueprint_automations.py` | The notification blueprint as real automations on a simulated grill: grill online (with the grill's name and a link to its device page) after being offline but not after a restart, add food sent and cleared when the lid opens, turn food when the grill shows "flip" and cleared when the lid opens or the cook ends, food ready on "done" or per probe (one notification for a probe cook, not two) and cleared when the lid opens, every notification shows the grill's name and opens the device page, sent to every chosen phone (also when one of them fails), nothing for deselected notifications, no notification when you stop the cook yourself, no repeated notifications when the grill comes back in range, the grill temperature not mistaken for a probe, and the automation is related to the grill's device. |
 | `tests/test_blueprints.py` | The notification blueprint is the only one present, is a valid Home Assistant blueprint with every input it uses declared, and has all notifications on by default. |
 | `tests/test_diagnostics.py` | Diagnostics never contain the grill's Bluetooth address. |
 
@@ -759,6 +759,12 @@ Preconditions for all NOTIF tests: the blueprint from the README is imported, an
 - Steps: Make a dashboard with only the grill card (README, "A dashboard with only the card"). Enter its path, for example `/dashboard-grill/0`, under *Open on tap* in the automation. Trigger a notification (for example switch the grill off for a minute and on again) and tap it. Then empty *Open on tap* and repeat.
 - Expected: With a path, the dashboard with the card opens. With *Open on tap* empty, the grill's device page opens.
 
+**NOTIF-10 — Several phones**
+
+- Preconditions: two phones with the Home Assistant Companion app.
+- Steps: Choose both phones in the automation. Switch the grill off for at least a minute and on again. Then switch it off.
+- Expected: The "online" notification arrives on both phones and is removed from both.
+
 ### 3.14 Dashboard card (CARD)
 
 Preconditions for all CARD tests: a dashboard with the card (`type: custom:ninja-woodfire-card`), the grill on and in range unless a step says otherwise. Check on a computer and on a phone.
@@ -888,6 +894,7 @@ Report header: integration version ____ · Home Assistant version ____ · instal
 | NOTIF-7 | Stopped cook | | |
 | NOTIF-8 | Back in range, no repeat | | |
 | NOTIF-9 | Open on tap | | |
+| NOTIF-10 | Several phones | | |
 | CARD-1 | Add the card | | |
 | CARD-2 | Light and dark | | |
 | CARD-3 | Idle settings | | |
