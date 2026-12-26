@@ -100,6 +100,8 @@ class NinjaCookTime(NinjaControlEntity, NumberEntity):
     @property
     def native_value(self) -> float | None:
         if self.control.is_cooking:
+            if self.coordinator.data.probe_cook:
+                return None  # no timer in a probe cook
             seconds = self.coordinator.data.oven_time_set_s
             return round(seconds / 60) if seconds else None
         return self.control.plan.minutes

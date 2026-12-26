@@ -264,6 +264,32 @@ async def test_cook_phases(hass: HomeAssistant, mock_commands) -> None:
     assert state(hass, "sensor", "state") == "Done"
 
 
+async def test_probe_cook_shows_no_cook_time(hass: HomeAssistant, mock_commands) -> None:
+    """Broadcast of a Smoke probe cook, 26-12-2026: 36 is a progress in %."""
+    entry = await setup_grill(hass)
+    smoke = dict(
+        power=7, mode=2, phase=4, progress=87, woodfire=True, probe_cook=True,
+        time_left_s=1800, time_set_s=36, target_c=135, probe1_temp=25,
+        probe1={"plugged": True, "active": True, "status": 2, "target": 70},
+    )
+    await broadcast(hass, entry, GrillBroadcast(**smoke))
+    assert state(hass, "sensor", "state") == "Cooking"
+    assert state(hass, "number", "cook_time") == STATE_UNKNOWN
+    assert state(hass, "sensor", "time_left") == STATE_UNKNOWN
+    # A change still sends a real time, never the percentage.
+    await call(hass, "number", "set_value", eid(hass, "number", "cook_temperature"), value=130)
+    assert sent(mock_commands)[-1] == (2, 130, 1800, True)
+    await broadcast(hass, entry, GrillBroadcast(**{**smoke, "time_left_s": 0}))
+    await call(hass, "number", "set_value", eid(hass, "number", "cook_temperature"), value=130)
+    assert sent(mock_commands)[-1] == (2, 130, 1800, True)  # the plan's 30 minutes
+
+    # Lid open while igniting: the cook goes on, so Stop still works.
+    await broadcast(hass, entry, GrillBroadcast(**{**smoke, "phase": 8, "message": 3, "lid_open": True}))
+    assert state(hass, "sensor", "state") == "Close lid"
+    await call(hass, "button", "press", eid(hass, "button", "stop_cook"))
+    assert sent(mock_commands)[-1] == (1, 0, 0, False)
+
+
 async def test_grill_high_level_has_a_nine_bit_target(hass: HomeAssistant, mock_commands) -> None:
     entry = await setup_grill(hass)
     await broadcast(hass, entry, GrillBroadcast(**{**COOKING.__dict__, "target_c": 265}))

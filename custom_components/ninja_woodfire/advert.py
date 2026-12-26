@@ -35,6 +35,8 @@ MESSAGES_ADD_FOOD = (1, 15)
 # plate is out (live 24-12-2026; header[2] is then 10). The grill keeps the
 # chosen cook and starts it as soon as the lid is closed.
 MESSAGE_LID_OR_GRILL = 2
+# 3: about "close lid", while the lid is open during igniting (live 26-12-2026).
+MESSAGE_CLOSE_LID = 3
 MESSAGE_TURN_FOOD = 4  # "flip", ~10 s halfway the cook (live confirmed 24-12-2026)
 MESSAGES_DONE = (6, 7, 13)  # "done", then "get food"; 13 after a probe rest
 
@@ -104,6 +106,8 @@ def build_state_from_halves(half1: bytes, half2: bytes) -> NinjaState:
         state.state = "Idle"
     elif message in MESSAGES_DONE:
         state.state = "Done"
+    elif message == MESSAGE_CLOSE_LID:
+        state.state = "Close lid"
     elif phase == PHASE_IGNITING:
         state.state = "Igniting"
     elif phase == PHASE_PREHEATING:
@@ -125,6 +129,10 @@ def build_state_from_halves(half1: bytes, half2: bytes) -> NinjaState:
 
     # Oven / timer / temps. The target temperature has 9 bits: header[9] is
     # the high bit (Grill HI = 265 °C).
+    # In a probe cook (header[7]) there is no timer: header[18] is then the
+    # progress towards the probe target in %, and header[13] does not count down
+    # with the cook (live 26-12-2026).
+    state.probe_cook = bool(header[7])
     state.oven_time_left_s = header[13]
     state.oven_current_temp_c = header[14]
     state.oven_time_set_s = header[18]

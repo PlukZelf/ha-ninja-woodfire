@@ -6,7 +6,7 @@
 // right now is shown.
 
 const IDLE = ["Idle", "Done", "Lid or grill"];
-const COOKING = ["Igniting", "Preheating", "Add food", "Cooking", "Turn food", "Resting"];
+const COOKING = ["Igniting", "Preheating", "Add food", "Cooking", "Turn food", "Resting", "Close lid"];
 const HEATING = ["Igniting", "Preheating"];
 const NO_PROBE = ["Off", "unavailable", "unknown"];
 
@@ -29,6 +29,7 @@ const STATUS_STYLE = {
   "Turn food": "orange",
   Resting: "blue",
   "Lid or grill": "amber",
+  "Close lid": "amber",
   Done: "blue",
 };
 
@@ -338,6 +339,7 @@ class NinjaWoodfireCard extends HTMLElement {
     if (!online) return this._standby() ? "Plugged in" : "Not connected";
     if (COOKING.includes(state) && Object.keys(this._pending).length) return "Sending to the grill…";
     if (state === "Lid or grill") return "Close the lid and check the grill plate";
+    if (state === "Close lid") return "Close the lid to continue";
     if (IDLE.includes(state)) return state === "Done" ? "Cook finished" : "Ready to cook";
     const bits = [this._val("cook_mode_select")];
     if (this._has("grill_level")) bits.push(this._val("grill_level"));
@@ -386,6 +388,10 @@ class NinjaWoodfireCard extends HTMLElement {
       pct = 1;
       value = "Ready";
       caption = "add food";
+      stats.push(["Target", target]);
+    } else if (state === "Close lid") {
+      value = "Lid";
+      caption = "close lid";
       stats.push(["Target", target]);
     } else if (state === "Resting") {
       pct = 1;

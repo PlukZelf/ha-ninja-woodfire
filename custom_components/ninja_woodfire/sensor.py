@@ -24,7 +24,7 @@ from .protocol import NinjaState
 
 
 
-STATE_OPTIONS = ["Off", "Idle", "Igniting", "Preheating", "Add food", "Cooking", "Turn food", "Resting", "Done", "Lid or grill"]
+STATE_OPTIONS = ["Off", "Idle", "Igniting", "Preheating", "Add food", "Cooking", "Turn food", "Resting", "Done", "Lid or grill", "Close lid"]
 
 @dataclass(frozen=True, kw_only=True)
 class NinjaSensorDescription(SensorEntityDescription):
@@ -68,7 +68,7 @@ SENSOR_DESCRIPTIONS: tuple[NinjaSensorDescription, ...] = (
         suggested_unit_of_measurement=UnitOfTime.MINUTES,
         suggested_display_precision=0,
         device_class=SensorDeviceClass.DURATION,
-        value_fn=lambda s: s.oven_time_left_s if s.cook_mode_index else None,
+        value_fn=lambda s: s.oven_time_left_s if s.cook_mode_index and not s.probe_cook else None,
     ),
     NinjaSensorDescription(
         key="probe1_temp",

@@ -67,7 +67,7 @@ class ControlNotReady(HomeAssistantError):
 
 
 # States in which a cook is running (the grill accepts adjustments).
-COOKING_STATES = ("Igniting", "Preheating", "Add food", "Cooking", "Turn food", "Resting")
+COOKING_STATES = ("Igniting", "Preheating", "Add food", "Cooking", "Turn food", "Resting", "Close lid")
 
 
 @dataclass
@@ -189,7 +189,7 @@ class NinjaWoodfireControl:
         limits = MODE_LIMITS[mode]
         if self.is_cooking:
             state = self._coordinator.data
-            seconds = state.oven_time_left_s or state.oven_time_set_s
+            seconds = self._remaining_seconds()
             minutes = limits.fit_minutes(max(1, round(seconds / 60)))
             await self._send(
                 mode=mode,
@@ -274,6 +274,13 @@ class NinjaWoodfireControl:
             self.plan.probes[index - 1] = target
             self._notify()
 
+    def _remaining_seconds(self) -> int:
+        """Time to send along with a change (0 if the grill reports none)."""
+        state = self._coordinator.data
+        if state.probe_cook:
+            return state.oven_time_left_s  # the set time is a progress in %
+        return state.oven_time_left_s or state.oven_time_set_s
+
     async def _send_adjusted(
         self,
         *,
@@ -288,7 +295,7 @@ class NinjaWoodfireControl:
         if seconds is None:
             # The grill takes the seconds as a new timer, so send what is left;
             # sending the set time would restart the countdown.
-            seconds = state.oven_time_left_s or state.oven_time_set_s or self.plan.minutes * 60
+            seconds = self._remaining_seconds() or self.plan.minutes * 60
         await self._send(
             mode=state.cook_mode_index,
             temp_c=temp_c if temp_c is not None else state.oven_desired_temp_c,

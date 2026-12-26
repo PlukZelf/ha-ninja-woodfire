@@ -58,6 +58,7 @@ async def async_get_config_entry_diagnostics(
             "cook_mode": state.cook_mode,
             "oven_current_temp_c": state.oven_current_temp_c,
             "oven_desired_temp_c": state.oven_desired_temp_c,
+            "probe_cook": state.probe_cook,
             "oven_time_left_s": state.oven_time_left_s,
             "oven_time_set_s": state.oven_time_set_s,
             "probe1": vars(state.probe1),

@@ -37,8 +37,7 @@ class NinjaState:
 
     connected: bool = False
 
-    # Idle, Igniting, Preheating, Add food, Cooking or Done (Off is decided
-    # by the sensor).
+    # One of the State sensor's options (sensor.STATE_OPTIONS).
     state: str = "Unknown"
     lid_open: bool = False
     woodfire: bool = False
@@ -51,6 +50,9 @@ class NinjaState:
 
     oven_current_temp_c: int = 0    # reported in °F by the grill, see sensor.py
     oven_desired_temp_c: int = 0
+    # Cooking to a probe target instead of a timer. The time fields below then
+    # hold no cook time (time_set is a progress in %).
+    probe_cook: bool = False
     oven_time_set_s: int = 0
     oven_time_left_s: int = 0
 

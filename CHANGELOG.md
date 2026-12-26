@@ -15,6 +15,8 @@ The format is based on Keep a Changelog, and this project follows semantic versi
   grills no longer replace each other's notifications. Use `{{ grill_name }}`
   in a title or message of your own. Re-import the blueprint to get this.
 
+- State **Close lid**: the lid is open while the woodfire is being lit.
+
 ### Changed
 
 - The "Grill online" and "Add food" notifications use the card's orange
@@ -24,6 +26,8 @@ The format is based on Keep a Changelog, and this project follows semantic versi
 
 ### Fixed
 
+- Cook Time and Time Remaining are unknown while cooking to a probe target.
+  They showed meaningless values: such a cook has no timer.
 - Dashboard card: a change during a cook is shown right away ("Sending to the
   grill…") instead of after a few seconds, and quick presses on − and + add up
   and are sent as one command.

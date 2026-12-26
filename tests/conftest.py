@@ -57,6 +57,7 @@ class GrillBroadcast:
     mode: int = 0                 # header[3]
     phase: int = 0                # header[4]: 2 igniting, 3 preheating, 4 cooking, 8 lid open
     progress: int = 0             # header[5]: igniting / preheating dots
+    probe_cook: bool = False      # header[7]
     lid_open: bool = False        # header[10]
     woodfire: bool = False        # header[11]
     time_left_s: int = 0          # header[13]
@@ -76,6 +77,7 @@ class GrillBroadcast:
         header[3] = self.mode
         header[4] = self.phase
         header[5] = self.progress
+        header[7] = int(self.probe_cook)
         header[9] = self.target_c >> 8
         header[10] = int(self.lid_open)
         header[11] = int(self.woodfire)

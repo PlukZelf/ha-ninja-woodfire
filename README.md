@@ -84,10 +84,10 @@ All entities belong to one device per grill. Entity IDs are based on the device 
 
 | Entity | Type | Description |
 |--------|------|-------------|
-| State | Sensor | `Off`, `Idle`, `Igniting`, `Preheating`, `Add food`, `Cooking`, `Turn food`, `Resting`, `Done` or `Lid or grill`. `Igniting` means the woodfire is being lit (Smoke, or another mode with woodfire on). `Add food` means the grill is at temperature and waits for you to open the lid; the cook timer starts when you do. `Turn food` is shown for about 10 seconds when the grill shows "flip" halfway through the cook. `Resting` comes after a probe cook: the probe has reached its target and the meat rests for 5 minutes ("rest" on the display). `Done` means the cook has finished ("done" / "get food" on the display) until you open the lid; after a probe cook it stays until you stop the cook. `Lid or grill` means a start was refused because the lid is open or the grill plate is out ("lid or grill" on the display); the grill keeps the cook and starts it as soon as you close the lid. `Off` means the grill is switched off or out of range. |
+| State | Sensor | `Off`, `Idle`, `Igniting`, `Preheating`, `Add food`, `Cooking`, `Turn food`, `Resting`, `Done`, `Lid or grill` or `Close lid`. `Igniting` means the woodfire is being lit (Smoke, or another mode with woodfire on). `Add food` means the grill is at temperature and waits for you to open the lid; the cook timer starts when you do. `Turn food` is shown for about 10 seconds when the grill shows "flip" halfway through the cook. `Resting` comes after a probe cook: the probe has reached its target and the meat rests for 5 minutes ("rest" on the display). `Done` means the cook has finished ("done" / "get food" on the display) until you open the lid; after a probe cook it stays until you stop the cook. `Lid or grill` means a start was refused because the lid is open or the grill plate is out ("lid or grill" on the display); the grill keeps the cook and starts it as soon as you close the lid. `Close lid` means the lid is open while the woodfire is being lit; close it to continue. `Off` means the grill is switched off or out of range. |
 | Preheat Progress | Sensor | Progress of igniting and preheating in %, following the 8 dots on the display. The grill may skip the last dots when it is already hot. Empty in other phases. |
 | Grill Temperature | Sensor | Temperature measured by the grill, shown in your Home Assistant unit. See Limitations. |
-| Time Remaining | Sensor | Cook time left, in minutes (another unit can be chosen in the entity settings). Only while cooking; stays at the set time during preheating and starts counting after "add food". |
+| Time Remaining | Sensor | Cook time left, in minutes (another unit can be chosen in the entity settings). Only while cooking; stays at the set time during preheating and starts counting after "add food". Unknown when cooking to a probe target, which has no timer. |
 | Probe 1 Temperature | Sensor | Probe 1 temperature (°C). Only while probe 1 is plugged in. |
 | Probe 2 Temperature | Sensor | Probe 2 temperature (°C). Only while probe 2 is plugged in. |
 | Lid | Binary sensor | On while the lid is open. Also on while the grill plate is out (the grill reports both the same way). |
@@ -102,7 +102,7 @@ All entities belong to one device per grill. Entity IDs are based on the device 
 | Cook Mode | Select | Grill, Smoke, Bake, Roast, Dehydrate, Reheat. |
 | Grill Level | Select | LO, MED or HI. Only in the Grill mode. |
 | Cook Temperature | Number | The grill's target temperature, within the range of the cook mode (see the table below). Not in the Grill mode, which uses Grill Level. |
-| Cook Time | Number | Minutes, within the range of the cook mode. |
+| Cook Time | Number | Minutes, within the range of the cook mode. Unknown while cooking to a probe target, which has no timer. |
 | Woodfire | Switch | Woodfire (wood smoke flavour). Shows the setting of the running cook; can only be changed before a cook starts. Always on for Smoke. |
 | Start Cook | Button | Start a cook with the Cook Mode, Cook Temperature, Cook Time, Woodfire and probe settings. |
 | Stop Cook | Button | End the running cook. |

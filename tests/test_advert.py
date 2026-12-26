@@ -143,3 +143,13 @@ def test_lid_or_grill_message() -> None:
     state = build_state_from_halves(*GrillBroadcast(power=10, message=2, lid_open=True).halves())
     assert state.state == "Lid or grill"
     assert state.lid_open
+
+
+def test_close_lid_message() -> None:
+    """Lid open while igniting (h4 8, h17 3), as seen live 26-12-2026."""
+    from .conftest import GrillBroadcast
+
+    state = build_state_from_halves(
+        *GrillBroadcast(power=7, mode=2, phase=8, message=3, lid_open=True, woodfire=True).halves()
+    )
+    assert state.state == "Close lid"
