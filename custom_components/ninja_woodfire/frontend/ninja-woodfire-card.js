@@ -38,7 +38,7 @@ const STATUS_STYLE = {
 const SEND_DELAY = 1000;
 const CONFIRM_TIMEOUT = 15000;
 
-// Name and target given on the card to an extra sensor. Kept in the Home
+// Name, target and hiding given on the card to an extra sensor. Kept in the Home
 // Assistant user's own data, so they are the same on all devices of that user,
 // and forgotten a day after the last change.
 const EXTRA_KEY = "ninja_woodfire_sensors";
@@ -140,6 +140,10 @@ button:disabled { cursor: default; opacity: 0.55; }
 .extra .goal.reached { color: var(--nw-fg); font-weight: 600; }
 .extra .box input[type="text"] { text-align: left; font-size: 16px; }
 .clear { min-height: 36px; border-radius: 10px; border: 1px solid var(--nw-line); background: transparent; color: var(--nw-fg); font-size: 14px; }
+.hidden .more { min-height: 36px; border: 0; background: transparent; color: var(--nw-muted); font-size: 13px; padding: 0 12px; }
+.hidden .top { display: flex; align-items: center; gap: 10px; padding: 4px 12px; color: var(--nw-muted); font-size: 14px; }
+.hidden .top .name { flex: 1; }
+.hidden .clear { padding: 0 14px; }
 .probe .row { display: flex; gap: 8px; }
 .probe select { flex: 1; min-width: 0; height: 40px; border-radius: 10px; border: 1px solid var(--nw-line);
   background: var(--nw-field); color: var(--nw-fg); font: inherit; font-size: 13px; padding: 0 8px; }
@@ -175,7 +179,7 @@ function num(value) {
 class NinjaWoodfireCard extends HTMLElement {
   constructor() {
     super();
-    this._extra = {}; // entity -> { name, target, at }, see EXTRA_KEY
+    this._extra = {}; // entity -> { name, target, hidden, at }, see EXTRA_KEY
     this._pending = {}; // key -> change chosen here, not yet reported back
     this._chain = Promise.resolve(); // changes are sent one at a time
     this.attachShadow({ mode: "open" });
@@ -584,20 +588,36 @@ class NinjaWoodfireCard extends HTMLElement {
 
   _extras() {
     const always = this._config.sensors_show === "always";
-    return (this._config.sensors || [])
+    const ids = (this._config.sensors || [])
       .filter((id) => {
         const s = this._hass.states[id];
         // Stays while it is being edited, also if the value drops out.
         return always || id === this._editing || (s && !NO_VALUE.includes(s.state));
-      })
-      .map((id) => this._extraRow(id));
+      });
+    const hidden = ids.filter((id) => this._given(id).hidden);
+    const rows = ids.filter((id) => !hidden.includes(id)).map((id) => this._extraRow(id));
+    if (hidden.length) rows.push(this._hiddenRow(hidden));
+    return rows;
+  }
+
+  _extraLabel(id) {
+    return this._given(id).name || this._hass.states[id]?.attributes.friendly_name || id;
+  }
+
+  // One line for the sensors hidden on the card, to bring them back.
+  _hiddenRow(ids) {
+    const open = Boolean(this._showHidden);
+    const list = open ? ids.map((id) => `<div class="top"><span class="name">${esc(this._extraLabel(id))}</span>
+      <button class="clear" data-extra-hide="${esc(id)}" data-hide="" aria-label="Show ${esc(this._extraLabel(id))}">Show</button></div>`).join("") : "";
+    return `<div class="extra hidden"><button class="more" data-hidden-list="1" aria-expanded="${open}">
+      ${ids.length} ${ids.length === 1 ? "sensor" : "sensors"} hidden ${open ? "▴" : "▾"}</button>${list}</div>`;
   }
 
   _extraRow(id) {
     const s = this._hass.states[id];
     const unit = s?.attributes.unit_of_measurement || "";
     const { name, target } = this._given(id);
-    const label = name || s?.attributes.friendly_name || id;
+    const label = this._extraLabel(id);
     const now = NO_VALUE.includes(s?.state) ? undefined : num(s?.state);
     const shown = now !== undefined ? `${Math.round(now)} ${unit}`.trim()
       : !s || NO_VALUE.includes(s.state) ? "—" : s.state;
@@ -619,23 +639,24 @@ class NinjaWoodfireCard extends HTMLElement {
         <div class="box"><input type="number" inputmode="decimal" step="any" data-extra="${e}" data-field="target" aria-label="Target"
         value="${esc(target)}"><span class="unit">${esc(unit)}</span></div>
         <button class="step" data-extra-step="${e}" data-dir="1" aria-label="Higher target">+</button></div></div>
-      ${name || target !== undefined ? `<button class="clear" data-extra-clear="${e}">Clear name and target</button>` : ""}` : "";
+      ${name || target !== undefined ? `<button class="clear" data-extra-clear="${e}">Clear name and target</button>` : ""}
+      <button class="clear" data-extra-hide="${e}" data-hide="1">Hide for now</button>` : "";
     return `<div class="probe extra"><div class="top"><ha-icon icon="mdi:thermometer"></ha-icon>
       <span class="name">${esc(label)}</span><span class="temp">${esc(shown)}</span>
       <button class="edit" data-extra-edit="${e}" aria-expanded="${editing}" aria-label="${editing ? "Done" : `Name and target of ${esc(label)}`}">
       <ha-icon icon="${editing ? "mdi:check" : "mdi:pencil-outline"}"></ha-icon></button></div>${goal}${edit}</div>`;
   }
 
-  // Name and target given on the card, unless they are too old.
+  // Name, target and hiding given on the card, unless they are too old.
   _given(id) {
     const given = this._extra[id];
     return given && Date.now() - given.at < EXTRA_KEEP ? given : {};
   }
 
   _give(id, change) {
-    const { name, target } = { ...this._given(id), ...change };
+    const { name, target, hidden } = { ...this._given(id), ...change };
     this._extra = { ...this._extra };
-    if (name || target !== undefined) this._extra[id] = { name, target, at: Date.now() };
+    if (name || target !== undefined || hidden) this._extra[id] = { name, target, hidden, at: Date.now() };
     else delete this._extra[id];
     clearTimeout(this._extraTimer);
     this._extraTimer = setTimeout(() => this._storeExtra(), 500);
@@ -756,6 +777,12 @@ class NinjaWoodfireCard extends HTMLElement {
     if (d.extraEdit) {
       this._editing = this._editing === d.extraEdit ? undefined : d.extraEdit;
       this._render();
+    } else if (d.hiddenList) {
+      this._showHidden = !this._showHidden;
+      this._render();
+    } else if (d.extraHide) {
+      if (d.hide) this._editing = undefined;
+      this._give(d.extraHide, { hidden: Boolean(d.hide) || undefined });
     } else if (d.extraClear) this._give(d.extraClear, { name: undefined, target: undefined });
     else if (d.extraStep) {
       const fahrenheit = this._hass.states[d.extraStep]?.attributes.unit_of_measurement === "°F";

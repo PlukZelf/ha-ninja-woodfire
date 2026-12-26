@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog, and this project follows semantic versioning (0.x releases).
 
+## Unreleased
+
+### Added
+
+- Dashboard card: hide an extra sensor for now, for example the probes of a
+  thermometer you are not using. It comes back when you want, or by itself
+  after 24 hours.
+
 ## 0.10.0
 
 ### Added

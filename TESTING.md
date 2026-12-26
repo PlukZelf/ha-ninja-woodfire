@@ -816,7 +816,7 @@ Preconditions for all CARD tests: a dashboard with the card (`type: custom:ninja
 
 - Preconditions: another thermometer in Home Assistant.
 - Steps: Edit the card and choose one or more *Extra sensors*. Give one a name and a target with the pencil. Open the card on a second device with the same user. Make a sensor unavailable; then set *Show extra sensors* to *Always*. Select *Clear name and target*.
-- Expected: Without extra sensors the card is unchanged. The sensors show below the grill's probes, also when the grill is off. The name and target show on both devices; the bar follows the temperature and turns orange at the target. A sensor without a value is hidden, or shows "—" with *Always*. Clearing brings back the sensor's own name.
+- Expected: Without extra sensors the card is unchanged. The sensors show below the grill's probes, also when the grill is off. The name and target show on both devices; the bar follows the temperature and turns orange at the target. A sensor without a value is hidden, or shows "—" with *Always*. Clearing brings back the sensor's own name. *Hide for now* (behind the pencil) replaces the sensor with a line "1 sensor hidden" on both devices; that line opens a list with *Show*, which brings it back with its name and target.
 
 ## 4. Results checklist
 

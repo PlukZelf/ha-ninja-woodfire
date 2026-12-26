@@ -575,7 +575,7 @@ connectedToBluetooth / connectedToInternet / error
   kaart: Engels. Wijzigingen tijdens een cook zijn direct zichtbaar en gaan 1 s
   na de laatste druk als één commando weg. Optie `hide_probe_presets`:
   alleen Off/Manual in de probe-lijst. Optie `sensors`/`sensors_show`: extra
-  sensors (alleen lezen) met tijdelijke naam/doel, 24 u bewaard in HA's
+  sensors (alleen lezen) met tijdelijke naam/doel of tijdelijk verborgen, 24 u bewaard in HA's
   frontend-opslag per gebruiker.
 - **Meldingen-blueprint** (`blueprints/automation/ninja_woodfire/`): online, add
   food, turn food, food ready; naar één of meer telefoons, met de naam van de
