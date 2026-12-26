@@ -792,12 +792,12 @@ Preconditions for all CARD tests: a dashboard with the card (`type: custom:ninja
 **CARD-5 — During a cook**
 
 - Steps: Start a cook from the card, with and without woodfire. Watch it through preheat, add food, cooking and done. Change the temperature and the mode during the cook. Stop it.
-- Expected: The ring shows igniting/preheating progress, "Ready" at add food, the time left during a timed cook (the probe temperature against its target during a probe cook), "Done" at the end. The status label and the line under the title follow the grill. Changes are sent straight away. Woodfire is not shown during the cook. Stop ends the cook.
+- Expected: The ring shows igniting/preheating progress, "Ready" at add food, the time left during a timed cook (the probe temperature against its target during a probe cook), "Done" at the end. The status label and the line under the title follow the grill. A change shows straight away with "Sending to the grill…" under the title until the grill has taken it over; several quick presses on − or + are sent as one command. Woodfire is not shown during the cook. Stop ends the cook.
 
 **CARD-6 — Off and out of range**
 
 - Steps: Switch the grill off (plugged in). Press Power on. Then take the grill out of range (or turn Connect off).
-- Expected: Off: only the Power on button and a short text. Power on switches the grill on and the controls come back. Out of range: only a message.
+- Expected: Off: only the Power on button and a short text. Power on switches the grill on and the controls come back. Out of range: "Not connected", the label "No signal" and only a message.
 
 ## 4. Results checklist
 

@@ -32,6 +32,12 @@ const STATUS_STYLE = {
   Done: "blue",
 };
 
+// A change during a cook takes a few seconds to reach the grill and come back.
+// Presses on − and + within SEND_DELAY become one command; the chosen value is
+// shown until the grill reports it, or for at most CONFIRM_TIMEOUT.
+const SEND_DELAY = 1000;
+const CONFIRM_TIMEOUT = 15000;
+
 const RING = 2 * Math.PI * 52;
 
 const CSS = `
@@ -145,6 +151,8 @@ function num(value) {
 class NinjaWoodfireCard extends HTMLElement {
   constructor() {
     super();
+    this._pending = {}; // key -> change chosen here, not yet reported back
+    this._chain = Promise.resolve(); // changes are sent one at a time
     this.attachShadow({ mode: "open" });
     // Select the whole value when a field gets focus, so typing replaces it.
     // A mouse click would put the cursor back on mouseup, so that one mouseup
@@ -198,8 +206,14 @@ class NinjaWoodfireCard extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
+    this._checkConfirmed();
     if (this._grill) this._render();
     else if (!this._loading) this._load();
+  }
+
+  disconnectedCallback() {
+    // Leaving the page: send what was still waiting for more presses.
+    for (const key of Object.keys(this._pending)) this._queue(key);
   }
 
   async _load() {
@@ -233,9 +247,17 @@ class NinjaWoodfireCard extends HTMLElement {
     return this._grill.entities[key];
   }
 
-  _st(key) {
+  // As reported by Home Assistant.
+  _raw(key) {
     const id = this._id(key);
     return id ? this._hass.states[id] : undefined;
+  }
+
+  // The same, but with a value just chosen on this card.
+  _st(key) {
+    const s = this._raw(key);
+    const p = this._pending[key];
+    return p && s && s.state !== "unavailable" ? { ...s, state: String(p.value) } : s;
   }
 
   _val(key) {
@@ -248,7 +270,7 @@ class NinjaWoodfireCard extends HTMLElement {
   }
 
   _temp(key) {
-    const s = this._st(key);
+    const s = this._raw(key);
     const v = num(s?.state);
     if (v === undefined) return "—";
     return `${Math.round(v)} ${s.attributes.unit_of_measurement || ""}`.trim();
@@ -276,14 +298,14 @@ class NinjaWoodfireCard extends HTMLElement {
     const parts = [];
 
     const logo = `<img src="/ninja_woodfire/brand/${dark ? "dark_icon" : "icon"}@2x.png" alt="">`;
-    const chip = online ? state : state === "Off" ? "Off" : "Out of range";
+    const chip = online ? state : this._standby() ? "Off" : "No signal";
     const open = this._grill.device_id ? ` data-device="${esc(this._grill.device_id)}" title="Open the device page"` : "";
     parts.push(`<div class="head"><div class="link"${open}>${logo}<div class="titles"><span class="title">${esc(title)}</span>
       <span class="sub">${esc(this._subtitle(state, online))}</span></div></div>
       <span class="chip ${STATUS_STYLE[chip] || "neutral"}">${esc(chip)}</span></div>`);
 
     if (!online) {
-      parts.push(this._offline(state));
+      parts.push(this._offline());
     } else {
       const cooking = COOKING.includes(state);
       const idle = IDLE.includes(state);
@@ -313,7 +335,8 @@ class NinjaWoodfireCard extends HTMLElement {
   }
 
   _subtitle(state, online) {
-    if (!online) return state === "Off" ? "Plugged in" : "Not in Bluetooth range";
+    if (!online) return this._standby() ? "Plugged in" : "Not connected";
+    if (COOKING.includes(state) && Object.keys(this._pending).length) return "Sending to the grill…";
     if (state === "Lid or grill") return "Close the lid and check the grill plate";
     if (IDLE.includes(state)) return state === "Done" ? "Cook finished" : "Ready to cook";
     const bits = [this._val("cook_mode_select")];
@@ -323,13 +346,19 @@ class NinjaWoodfireCard extends HTMLElement {
     return bits.filter(Boolean).join(" · ");
   }
 
-  _offline(state) {
-    if (state === "Off" && this._has("power_on")) {
+  // Off but still broadcasting. State is also "Off" without any signal; Power
+  // On is only available while the grill is heard.
+  _standby() {
+    return this._val("state") === "Off" && this._has("power_on");
+  }
+
+  _offline() {
+    if (this._standby()) {
       return `<div class="off"><button class="power" data-press="power_on" aria-label="Power on">
         <ha-icon icon="mdi:power"></ha-icon></button><span class="big">Power on</span>
         <span class="small">The grill is off but plugged in. Switching it on does not start a cook.</span></div>`;
     }
-    return `<div class="off"><span class="small">The grill is off or out of Bluetooth range.</span></div>`;
+    return `<div class="off"><span class="small">The grill is unplugged or out of Bluetooth range.</span></div>`;
   }
 
   _probeTargetSet() {
@@ -343,7 +372,7 @@ class NinjaWoodfireCard extends HTMLElement {
     let caption = "";
     let color = "#F59E0B";
     const stats = [["Grill", this._temp("oven_current_temp")]];
-    const target = this._has("grill_level") ? this._val("grill_level") : this._temp("cook_temperature");
+    const target = this._has("grill_level") ? this._raw("grill_level").state : this._temp("cook_temperature");
 
     const probe = [1, 2].find((n) => this._val(`probe${n}_plugged`) === "on"
       && !NO_PROBE.includes(this._val(`probe${n}_preset`) ?? "Off"));
@@ -382,7 +411,7 @@ class NinjaWoodfireCard extends HTMLElement {
       const unit = this._st("time_left")?.attributes.unit_of_measurement;
       const factor = { s: 1 / 60, h: 60, d: 1440 }[unit] ?? 1;
       const left = raw === undefined ? undefined : raw * factor;
-      const total = num(this._val("cook_time"));
+      const total = num(this._raw("cook_time")?.state);
       pct = left !== undefined && total ? left / total : 0;
       if (left === undefined) value = "—";
       else if (left >= 60) value = `${Math.floor(left / 60)}:${String(Math.round(left % 60)).padStart(2, "0")}`;
@@ -470,13 +499,75 @@ class NinjaWoodfireCard extends HTMLElement {
   async _call(domain, service, key, data = {}) {
     try {
       await this._hass.callService(domain, service, { entity_id: this._id(key), ...data });
+      return true;
     } catch (err) {
       this.dispatchEvent(new CustomEvent("hass-notification", {
         detail: { message: err.message || String(err) }, bubbles: true, composed: true,
       }));
       this._drawn = undefined;
       this._render();
+      return false;
     }
+  }
+
+  // Show a chosen value now and send it after `delay` ms without a new choice.
+  _set(domain, service, key, field, value, delay = 0) {
+    clearTimeout(this._pending[key]?.timer);
+    const change = { domain, service, field, value };
+    this._pending[key] = change;
+    if (delay) change.timer = setTimeout(() => this._queue(key), delay);
+    else this._queue(key);
+    this._render();
+  }
+
+  _queue(key) {
+    const change = this._pending[key];
+    if (!change || change.queued) return;
+    clearTimeout(change.timer);
+    change.queued = true;
+    this._chain = this._chain.then(() => this._send(key, change));
+  }
+
+  // Every command carries all settings of the cook, so the next change waits
+  // until the grill reports this one; otherwise it would undo it.
+  async _send(key, change) {
+    if (this._pending[key] !== change) return; // replaced or cancelled
+    const { domain, service, field, value } = change;
+    if (await this._call(domain, service, key, { [field]: value })) {
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, CONFIRM_TIMEOUT);
+        this._waiting = { key, value, done: () => { clearTimeout(timer); resolve(); } };
+        this._checkConfirmed();
+      });
+      this._waiting = undefined;
+    }
+    if (this._pending[key] === change) delete this._pending[key];
+    this._render();
+  }
+
+  _checkConfirmed() {
+    const w = this._waiting;
+    if (!w) return;
+    const s = this._raw(w.key);
+    // In °F the grill's own steps can differ slightly from the chosen value.
+    const same = typeof w.value === "number"
+      ? Math.abs((num(s?.state) ?? Infinity) - w.value) < (num(s?.attributes.step) || 1)
+      : s?.state === w.value;
+    if (same) w.done();
+  }
+
+  _press(key) {
+    if (key === "stop_cook") {
+      // Straight away, and nothing that was still waiting may follow it.
+      for (const p of Object.values(this._pending)) clearTimeout(p.timer);
+      this._pending = {};
+      this._waiting?.done();
+      this._call("button", "press", key);
+      return;
+    }
+    // After the changes made just before it.
+    for (const k of Object.keys(this._pending)) this._queue(k);
+    this._chain = this._chain.then(() => this._call("button", "press", key));
   }
 
   _onClick(ev) {
@@ -489,15 +580,16 @@ class NinjaWoodfireCard extends HTMLElement {
     const el = ev.target.closest("button");
     if (!el) return;
     const d = el.dataset;
-    if (d.press) this._call("button", "press", d.press);
-    else if (d.select) this._call("select", "select_option", d.select, { option: d.option });
+    if (d.press) this._press(d.press);
+    else if (d.select) this._set("select", "select_option", d.select, "option", d.option);
     else if (d.toggle) this._call("switch", el.classList.contains("on") ? "turn_off" : "turn_on", d.toggle);
     else if (d.step) {
       const s = this._st(d.step);
       const step = num(s.attributes.step) || 1;
       let v = (num(s.state) ?? num(s.attributes.min) ?? 0) + step * Number(d.dir);
       v = Math.max(num(s.attributes.min) ?? v, Math.min(num(s.attributes.max) ?? v, v));
-      this._call("number", "set_value", d.step, { value: v });
+      const cooking = COOKING.includes(this._val("state"));
+      this._set("number", "set_value", d.step, "value", v, cooking ? SEND_DELAY : 0);
     }
   }
 
@@ -505,7 +597,7 @@ class NinjaWoodfireCard extends HTMLElement {
     const el = ev.target;
     if (el.dataset.number) {
       const v = num(el.value);
-      if (v !== undefined) this._call("number", "set_value", el.dataset.number, { value: v });
+      if (v !== undefined) this._set("number", "set_value", el.dataset.number, "value", v);
     } else if (el.dataset.selectList) {
       // Let go of the list, so the card can redraw (target field, cook time).
       el.blur();

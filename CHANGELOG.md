@@ -22,6 +22,14 @@ The format is based on Keep a Changelog, and this project follows semantic versi
 - The "Grill online" notification has a green dot instead of a flame: the grill
   is still cold at that point.
 
+### Fixed
+
+- Dashboard card: a change during a cook is shown right away ("Sending to the
+  grill…") instead of after a few seconds, and quick presses on − and + add up
+  and are sent as one command.
+- Dashboard card: a grill that is unplugged or out of range no longer shows
+  "Plugged in" and "Off", but "Not connected" and "No signal".
+
 ## 0.9.0
 
 ### Added
