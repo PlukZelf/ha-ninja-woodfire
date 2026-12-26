@@ -519,7 +519,8 @@ connectedToBluetooth / connectedToInternet / error
     geweigerd: deksel open of grillplaat eruit; h2 = 10; de grill onthoudt de
     cook en start zodra het deksel dicht gaat; live 24-12-2026), 13 "done" na
     de rust van een probe-cook (blijft staan tot stop, deksel open doet niets),
-    8 één keer gezien (~2 s voor idle na een gestopte probe-cook, mogelijk "End"); 2, 3 en 5 nog niet gezien. Niet af te leiden uit de JS-bundle (die kent alleen fasenamen: infusion, ignition, preheat, add food, cooking, resting). Deksel open bij "get food" →
+    8 één keer gezien (~2 s voor idle na een gestopte probe-cook, mogelijk "End"), 3 ongeveer "close lid" (deksel open tijdens ontsteken; live
+    26-12-2026 → State "Close lid"); 5 nog niet gezien. Niet af te leiden uit de JS-bundle (die kent alleen fasenamen: infusion, ignition, preheat, add food, cooking, resting). Deksel open bij "get food" →
     idle.
   - h5 = voortgang ontsteken/preheaten: de 8 puntjes op het display (12,5 %
     per stap, ~50 s per puntje bij ontsteken). Kan stappen overslaan als de
@@ -529,7 +530,10 @@ connectedToBluetooth / connectedToInternet / error
     uitzetten), 4 aan/idle; 5, 6, 7 gezien terwijl aan (7 vooral tijdens
     koken). 3 en 9 → State "Off" (`advert.POWER_OFF`).
   - h10 = deksel open (ook als idle) — óf grillplaat eruit (live 24-12-2026: ook 1 met deksel dicht zonder plaat). h11 = woodfire. h12 = onbekend (NIET "preheat overgeslagen": bleef 0 bij een live skip, 24-12-2026). h7 = 1 bij een probe-cook.
-  - h13 tijd over, h18 ingestelde tijd (s). h14 "grilltemp" in °F volgt de
+  - h13 tijd over, h18 ingestelde tijd (s). **Bij een probe-cook (h7 = 1) niet:**
+    h18 is dan voortgang in % (t.o.v. het doel bij de START van de cook, ook als
+    het doel later wijzigt) en h13 is betekenisloos; Cook Time en Time Remaining
+    zijn dan unknown (live 26-12-2026). h14 "grilltemp" in °F volgt de
     temperatuur bij Grill, maar blijft bij Roast ver onder het doel (bij
     "add food" op 220 °C slechts 139 °F) — wat dit veld meet is nog onduidelijk.
   - h15 / h16 = temperatuur probe 1 / probe 2 in °C.
@@ -556,7 +560,10 @@ connectedToBluetooth / connectedToInternet / error
     tijdens een cook op het paneel moeten bevestigd worden (piep).
   - Het commando-veld seconds = nieuwe timer (bij aanpassen de resterende tijd
     sturen). Woodfire is niet tijdens een cook te wijzigen (grill geeft
-    foutpiep). **Herzien 24-12-2026:** een uitgeschakelde grill met stekker erin
+    foutpiep). Wel op het paneel: één druk op de woodfire-knop ontsteekt opnieuw
+    na bijvullen (h4 4→2, h5 vanaf 0, cook loopt door, ~5 min; live 26-12-2026).
+    Via BLE nog niet getest (zie ROADMAP). Geen enkel veld verraadt of er nog
+    pellets of rook zijn; h11 blijft 1. **Herzien 24-12-2026:** een uitgeschakelde grill met stekker erin
     blijft uitzenden én neemt commando's aan; het stopcommando zet hem aan
     (display aan, idle, geen cook) = knop Power On. Uitzetten via BLE kan
     niet (geen commando in de app; stop op een idle grill doet niets).
@@ -565,7 +572,13 @@ connectedToBluetooth / connectedToInternet / error
   Vindt entiteiten via websocket `ninja_woodfire/grills` op de vaste key in de
   unique_id (nooit op entity-ID-prefix). Gebruikt alleen standaard services.
   Tekent niet opnieuw terwijl een invoerveld/lijst focus heeft. Teksten in de
-  kaart: Engels.
+  kaart: Engels. Wijzigingen tijdens een cook zijn direct zichtbaar en gaan 1 s
+  na de laatste druk als één commando weg. Optie `sensors`/`sensors_show`: extra
+  sensors (alleen lezen) met tijdelijke naam/doel, 24 u bewaard in HA's
+  frontend-opslag per gebruiker.
+- **Meldingen-blueprint** (`blueprints/automation/ninja_woodfire/`): online, add
+  food, turn food, food ready; naar één of meer telefoons, met de naam van de
+  grill (`{{ grill_name }}`).
 - `commands.py`, `grillcore_native.py`, de map `lib/`: blijven verwijderd
   (waren voor een oude GATT-connect-aanpak). Niet opnieuw aanmaken.
 

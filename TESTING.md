@@ -10,10 +10,11 @@ The plan covers everything the integration currently does:
 
 - installation, upgrade and setup (Bluetooth discovery and manual address);
 - monitoring from the grill's Bluetooth broadcasts (sensors and binary sensors);
-- control over a short Bluetooth connection (Cook Mode, Grill Level, Cook Temperature, Cook Time, Woodfire, Probe Preset, Probe Target, Start Cook, Stop Cook);
+- control over a short Bluetooth connection (Cook Mode, Grill Level, Cook Temperature, Cook Time, Woodfire, Probe Preset, Probe Target, Start Cook, Stop Cook, Skip Preheat, Power On);
 - the `ninja_woodfire.start_cook` action;
 - the Connect switch, the passive-scanning Repair issue and diagnostics;
 - the notifications blueprint;
+- the dashboard card;
 - behaviour when the grill is switched off, out of range or Home Assistant restarts.
 
 ### What you need
@@ -52,6 +53,7 @@ In this document the grill's Bluetooth address is written as `AA:BB:CC:DD:EE:FF`
 | Woodfire | `switch.ninja_woodfire_woodfire` | Switch |
 | Start Cook | `button.ninja_woodfire_start_cook` | Button |
 | Stop Cook | `button.ninja_woodfire_stop_cook` | Button |
+| Skip Preheat | `button.ninja_woodfire_skip_preheat` | Button, only while preheating |
 | Power On | `button.ninja_woodfire_power_on` | Button |
 | Connect | `switch.ninja_woodfire_connect` | Switch (configuration) |
 
@@ -110,7 +112,7 @@ All tests must pass before a release.
 | `tests/test_blueprints.py` | The notification blueprint is the only one present, is a valid Home Assistant blueprint with every input it uses declared, and has all notifications on by default. |
 | `tests/test_diagnostics.py` | Diagnostics never contain the grill's Bluetooth address. |
 
-Not covered by automated tests: the real Bluetooth radio and range, whether the grill accepts a command, what the grill's display shows, installing through the Marketplace, and how a notification looks on a phone. The manual tests below cover these; the other manual tests repeat on a real grill what the automated tests already check.
+Not covered by automated tests: the real Bluetooth radio and range, whether the grill accepts a command, what the grill's display shows, installing through the Marketplace, how the dashboard card looks and behaves, and how a notification looks on a phone. The manual tests below cover these; the other manual tests repeat on a real grill what the automated tests already check.
 
 ## 3. Manual test cases
 
@@ -119,7 +121,7 @@ General preconditions, unless a test says otherwise:
 - The integration is installed and set up for one grill.
 - The grill is switched on and within range of the Bluetooth adapter.
 - The Ninja app is closed.
-- **Idle** means the grill is switched on with no cook running (State = `Idle`). **Cooking** means a cook is running: State is `Igniting`, `Preheating`, `Add food`, `Cooking`, `Turn food` or `Resting`. The controls treat all five the same. `Done` counts as idle.
+- **Idle** means the grill is switched on with no cook running (State = `Idle`). **Cooking** means a cook is running: State is `Igniting`, `Preheating`, `Add food`, `Cooking`, `Turn food`, `Resting` or `Close lid`. The controls treat all of these the same. `Done` counts as idle.
 
 Each command from Home Assistant takes a few seconds (connect, send, disconnect). Allow up to about 20 seconds before judging a result, and up to about 30 seconds for sensors to follow.
 
@@ -269,6 +271,12 @@ Each command from Home Assistant takes a few seconds (connect, send, disconnect)
 - Steps: Open the lid for about 5 seconds, then close it. Repeat with the grill idle.
 - Expected: Lid turns on while the lid is open and off again after closing, both while cooking and while idle. State stays `Cooking` while the lid is open during a cook.
 
+**MON-2c — State: Close lid**
+
+- Preconditions: Grill igniting (State `Igniting`).
+- Steps: Open the lid for about 10 seconds, then close it.
+- Expected: State shows `Close lid` while the lid is open and the display asks to close it, then `Igniting` again.
+
 **MON-3 — State: Off**
 
 - Preconditions: Grill idle.
@@ -285,7 +293,7 @@ Each command from Home Assistant takes a few seconds (connect, send, disconnect)
 
 - Preconditions: Grill idle.
 - Steps: Start a timed cook on the grill (for example 10 minutes). Watch Time Remaining, then end the cook.
-- Expected: While cooking, the value is shown in whole minutes and counts down in line with the grill's timer (it stays at the set time during preheating). While idle, the sensor is *unknown* (empty).
+- Expected: While cooking, the value is shown in whole minutes and counts down in line with the grill's timer (it stays at the set time during preheating). While idle, the sensor is *unknown* (empty). During a cook to a probe target, Time Remaining and Cook Time are both *unknown*: such a cook has no timer.
 
 **MON-6 — Probe 1 Temperature and Probe 1 Connected**
 
@@ -772,7 +780,7 @@ Preconditions for all CARD tests: a dashboard with the card (`type: custom:ninja
 **CARD-1 — Add the card**
 
 - Steps: Edit a dashboard, **Add card**, search for *Ninja Woodfire*. Add it without options.
-- Expected: The card is listed and shows the grill: its name as title, the integration's icon, a status label. No resource had to be added.
+- Expected: The card is listed and shows the grill: its name as title, the integration's icon, a status label. No resource had to be added. Tapping the icon or the name opens the grill's device page.
 
 **CARD-2 — Light and dark**
 
@@ -782,7 +790,7 @@ Preconditions for all CARD tests: a dashboard with the card (`type: custom:ninja
 **CARD-3 — Idle settings**
 
 - Steps: Pick each cook mode with the buttons. In Grill, pick LO, MED, HI. Type a cook time and a temperature; use − and +. Switch woodfire on and off; pick Smoke.
-- Expected: Grill shows Grill level and no temperature; the other modes show Cook temperature. A typed value is taken on Enter or when leaving the field, and moved into the mode's range. Clicking a field selects its value (computer); tapping empties it with the old value as a hint, and leaving it empty keeps the old value (phone). Woodfire is off by default; with Smoke it is on and cannot be changed, and it is off again after leaving Smoke. Nothing is sent to the grill.
+- Expected: Grill shows Grill level and no temperature; the other modes show Cook temp. A typed value is taken on Enter or when leaving the field, and moved into the mode's range. Clicking a field selects its value (computer); tapping empties it with the old value as a hint, and leaving it empty keeps the old value (phone). Woodfire is off by default; with Smoke it is on and cannot be changed, and it is off again after leaving Smoke. Nothing is sent to the grill.
 
 **CARD-4 — Probe**
 
@@ -798,6 +806,17 @@ Preconditions for all CARD tests: a dashboard with the card (`type: custom:ninja
 
 - Steps: Switch the grill off (plugged in). Press Power on. Then take the grill out of range (or turn Connect off).
 - Expected: Off: only the Power on button and a short text. Power on switches the grill on and the controls come back. Out of range: "Not connected", the label "No signal" and only a message.
+
+**CARD-7 — Larger font**
+
+- Steps: Set a larger font on the phone. Open the card during a cook (preferably a probe cook) and while the grill is idle.
+- Expected: The text in the ring stays inside the ring. All labels, values and buttons can be read and do not overlap.
+
+**CARD-8 — Extra sensors**
+
+- Preconditions: another thermometer in Home Assistant.
+- Steps: Edit the card and choose one or more *Extra sensors*. Give one a name and a target with the pencil. Open the card on a second device with the same user. Make a sensor unavailable; then set *Show extra sensors* to *Always*. Select *Clear name and target*.
+- Expected: Without extra sensors the card is unchanged. The sensors show below the grill's probes, also when the grill is off. The name and target show on both devices; the bar follows the temperature and turns orange at the target. A sensor without a value is hidden, or shows "—" with *Always*. Clearing brings back the sensor's own name.
 
 ## 4. Results checklist
 
@@ -825,6 +844,7 @@ Report header: integration version ____ · Home Assistant version ____ · instal
 | MON-2 | State Preheating / Add food / Cooking / Turn food / Resting / Done | | |
 | MON-2a | State Igniting | | |
 | MON-2b | Lid | | |
+| MON-2c | State Close lid | | |
 | MON-3 | State Off | | |
 | MON-4 | Grill Temperature | | |
 | MON-5 | Time Remaining | | |
@@ -901,3 +921,5 @@ Report header: integration version ____ · Home Assistant version ____ · instal
 | CARD-4 | Probe | | |
 | CARD-5 | During a cook | | |
 | CARD-6 | Off and out of range | | |
+| CARD-7 | Larger font | | |
+| CARD-8 | Extra sensors | | |

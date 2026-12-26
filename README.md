@@ -11,9 +11,10 @@ A local Home Assistant integration for the Ninja Woodfire outdoor grill. Monitor
 
 ## Features
 
-- **Monitoring** of the cook phase (igniting, preheating, add food, cooking, turn food, done), preheat progress, lid, woodfire, grill temperature, time remaining and both probes.
+- **Monitoring** of the cook phase (igniting, preheating, add food, cooking, turn food, resting, done), preheat progress, lid, woodfire, grill temperature, time remaining and both probes.
 - **Control**: choose the cook mode, grill level or cook temperature, cook time and woodfire within the limits of each mode; set a probe target (manual or a food/doneness preset); start and stop a cook; change a running cook.
-- **Dashboard card** that shows only the controls that apply right now.
+- **Dashboard card** that shows only the controls that apply right now, and extra sensors of your choice.
+- **Notifications** on one or more phones, with a ready-made blueprint.
 - **`ninja_woodfire.start_cook` action** to start a cook from automations and scripts.
 - **Fully local.** Monitoring comes from the grill's Bluetooth broadcasts. Commands go over a short Bluetooth connection that Home Assistant opens for each command and closes straight after.
 
@@ -133,7 +134,7 @@ Woodfire can be added to every mode; Smoke always uses it. With woodfire on, the
 
 The control entities behave differently depending on whether the grill is cooking.
 
-**While the grill is cooking**, changing Cook Mode, Grill Level, Cook Temperature, Cook Time or a probe target is sent to the grill immediately. (On the grill's own panel a probe target can only be chosen at the start; from Home Assistant it can also be changed during a cook.) Woodfire can only be chosen before a cook starts, just like on the grill itself. Only the setting you changed is updated; the others stay as they are, and the timer keeps counting down from the time that is left. Changing Cook Time sets a new countdown. When you change the cook mode, the temperature and time move into the range of the new mode, the probe targets are kept, and the grill starts the new mode with its own preheat; when it is already hot it goes straight to "add food". The control entities show the values of the running cook.
+**While the grill is cooking**, changing Cook Mode, Grill Level, Cook Temperature, Cook Time or a probe target is sent to the grill immediately. (On the grill's own panel a probe target can only be chosen at the start; from Home Assistant it can also be changed during a cook.) Woodfire can only be chosen before a cook starts. (After refilling the pellets you can light them again with the Woodfire button on the grill, not from Home Assistant.) Only the setting you changed is updated; the others stay as they are, and the timer keeps counting down from the time that is left. Changing Cook Time sets a new countdown. When you change the cook mode, the temperature and time move into the range of the new mode, the probe targets are kept, and the grill starts the new mode with its own preheat; when it is already hot it goes straight to "add food". The control entities show the values of the running cook.
 
 **While the grill is idle**, the same entities only prepare the next cook. Nothing is sent to the grill. Press **Start Cook** to start the grill with those settings. This is deliberate: adjusting a slider can never light the grill by accident.
 
@@ -176,11 +177,11 @@ data:
 
 ## Dashboard card
 
-![The dashboard card: idle, cooking to a probe target, and preheating in a dark theme](docs/images/dashboard-card.png)
+![The dashboard card: idle, cooking to a probe target with two extra sensors, and preheating in a dark theme](docs/images/dashboard-card.png)
 
 The integration comes with a dashboard card for the grill. It is installed with the integration; there is nothing extra to download or add under resources.
 
-The card has its own look, in the colours of the integration's icon, light or dark following your Home Assistant theme. Cook modes and the grill level are buttons; temperature, time and probe target can be typed or changed with − and +. A ring shows the preheat progress, the time left or the probe temperature against its target. It shows only what applies right now: the cook settings and **Start Cook** while the grill is idle, the temperature, time remaining and **Stop Cook** during a cook, preheat progress while igniting or preheating, and the probe rows only while a probe is plugged in. Cook Time is hidden when a probe target is set, because the grill then cooks to the probe instead of a timer. When the grill is off it shows only **Power On**; when it is out of range, only a message.
+The card has its own look, in the colours of the integration's icon, light or dark following your Home Assistant theme. Cook modes and the grill level are buttons; temperature, time and probe target can be typed or changed with − and +. A ring shows the preheat progress, the time left or the probe temperature against its target. It shows only what applies right now: the cook settings and **Start Cook** while the grill is idle, the temperature, time remaining and **Stop Cook** during a cook, preheat progress while igniting or preheating, and the probe rows only while a probe is plugged in. Cook Time is hidden when a probe target is set, because the grill then cooks to the probe instead of a timer. When the grill is off it shows only **Power On**; when it is out of range, only a message (and your extra sensors, if you added any). A change during a cook shows right away, with "Sending to the grill…" until the grill has taken it over. Tap the logo or the name to open the grill's device page.
 
 To add it: open a dashboard, select **Edit dashboard → Add card**, search for **Ninja Woodfire** and add it. Or add it in YAML:
 
@@ -192,6 +193,23 @@ type: custom:ninja-woodfire-card
 |---|---|---|
 | `device_id` | the first grill | The grill to show, if you have more than one. |
 | `title` | the grill's name | Title above the card. |
+| `sensors` | none | List of extra sensors to show, see below. |
+| `sensors_show` | `with_value` | `with_value` shows an extra sensor only while it has a value, `always` shows it all the time. |
+
+The options can also be set in the card's settings in the dashboard editor.
+
+### Extra sensors
+
+The card can show other sensors too, for example the probes of a separate thermometer:
+
+```yaml
+type: custom:ninja-woodfire-card
+sensors:
+  - sensor.my_thermometer_probe_1
+  - sensor.my_thermometer_probe_2
+```
+
+They are shown below the grill's own probes, also when the grill is off. They are for reading only: they do not control the grill and send no notification. Select the pencil next to a sensor to give it a name ("Brisket") and a target for this cook; a bar then shows how far it is, and turns orange when the target is reached. This changes nothing in the sensor itself. The name and target are the same on all devices where you are logged in as the same user, and are forgotten 24 hours after the last change or with **Clear name and target**.
 
 ### A dashboard with only the card
 
@@ -199,7 +217,7 @@ To open the card on its own, for example from a notification (see "Open on tap" 
 
 1. Go to **Settings → Dashboards → Add dashboard → New dashboard from scratch**.
 2. Give it a name, for example `Grill`. Turn off **Show in sidebar** if you do not want it in the sidebar; it still works from a notification.
-3. Open the dashboard and select **Edit dashboard**. Open the view's settings (the pencil next to the view) and set **View type** to **Panel (single card)**. The card is then shown on its own, centred (it does not grow wider than about a phone screen).
+3. Open the dashboard and select **Edit dashboard**. Open the view's settings (the pencil next to the view), keep **View type** on **Sections** and set the maximum number of sections wide to 1. The card is then shown on its own, not wider than about a phone screen. (A **Panel** view also works, but there the card's settings may not be available in the editor.)
 4. Select **Add card**, search for **Ninja Woodfire** and add it. Save.
 
 The dashboard's path is in the browser's address bar, for example `/dashboard-grill/0` (`0` is the first view; if you give the view a URL of its own, use that instead).
@@ -230,6 +248,7 @@ Stopping a cook yourself does not send a "food ready" notification. When the gri
 - The Grill Temperature sensor follows the cooking temperature in the Grill mode, but in some other modes (for example Roast) it stays well below the target even when the grill reports it is at temperature. What exactly it measures is still being investigated.
 - For a food and doneness preset the target temperature comes from the grill's preset table (Beef, Chicken, Pork, Fish, Lamb; European temperatures). For a preset that is not in that table, Probe Preset shows no option and Probe Target no valid temperature.
 - The grill cannot be switched off from Home Assistant; there is no command for it. It can be switched on (Power On) as long as it is plugged in.
+- The grill does not report whether there are pellets left or whether there is still smoke. Woodfire stays on for the whole cook, also when the smoke box is empty.
 - Error codes have not been found in the grill's broadcast yet.
 
 ## Development
@@ -249,6 +268,8 @@ protocol.py           Shared state types
 sensor.py, binary_sensor.py, number.py, select.py, switch.py, button.py
                       Entities
 diagnostics.py        Home Assistant diagnostics
+frontend.py, frontend/
+                      Dashboard card
 ```
 
 Run the tests with:

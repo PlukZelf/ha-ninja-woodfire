@@ -39,7 +39,15 @@ const STATUS_STYLE = {
 const SEND_DELAY = 1000;
 const CONFIRM_TIMEOUT = 15000;
 
+// Name and target given on the card to an extra sensor. Kept in the Home
+// Assistant user's own data, so they are the same on all devices of that user,
+// and forgotten a day after the last change.
+const EXTRA_KEY = "ninja_woodfire_sensors";
+const EXTRA_KEEP = 24 * 60 * 60 * 1000;
+const NO_VALUE = ["unavailable", "unknown"];
+
 const RING = 2 * Math.PI * 52;
+const RING_ROOM = 35; // px from the centre of the ring that text may use
 
 const CSS = `
 :host { display: block; max-width: 520px; margin: 0 auto; }
@@ -71,10 +79,16 @@ ha-card { overflow: hidden; background: var(--nw-bg); color: var(--nw-fg); borde
 .inline { flex-direction: row; align-items: center; gap: 10px; }
 .inline .label { width: 88px; flex: none; }
 .inline .field { flex: 1; min-width: 0; }
+/* Labels share one column that grows with a larger font on the phone. */
+.fields { display: grid; grid-template-columns: minmax(88px, min-content) minmax(0, 1fr); gap: 10px; align-items: center; }
+.fields:empty { display: none; }
+.fields .inline { display: contents; }
+.fields .label { width: auto; }
 .hero { display: flex; align-items: center; gap: 14px; background: var(--nw-panel); border-radius: 14px; padding: 10px; }
 .ring { position: relative; width: 88px; height: 88px; flex: none; }
 .ring svg { transform: rotate(-90deg); }
 .ring .in { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; text-align: center; }
+.ring .in span { white-space: nowrap; }
 .ring .val { font-size: 20px; font-weight: 700; line-height: 1.1; }
 .ring .cap { font-size: 11px; color: var(--nw-muted); }
 .stats { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -86,7 +100,7 @@ button { font: inherit; cursor: pointer; }
 button:disabled { cursor: default; opacity: 0.55; }
 .mode { min-height: 40px; border-radius: 10px; border: 1px solid var(--nw-mode-line); background: var(--nw-panel);
   color: var(--nw-fg); display: flex; align-items: center; justify-content: center;
-  gap: 5px; font-size: 13px; font-weight: 600; padding: 4px; }
+  flex-wrap: wrap; gap: 2px 5px; font-size: 13px; font-weight: 600; padding: 4px; }
 .mode.on, .seg button.on { background: #F59E0B; border-color: #F59E0B; color: #141B26; }
 .mode ha-icon { --mdc-icon-size: 18px; flex: none; }
 .seg { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; background: var(--nw-panel); border-radius: 10px; padding: 3px; }
@@ -117,11 +131,21 @@ button:disabled { cursor: default; opacity: 0.55; }
 .probe .temp { font-size: 19px; font-weight: 700; }
 .bar { height: 6px; border-radius: 999px; background: var(--nw-line); overflow: hidden; }
 .bar div { height: 6px; background: #41BDF5; border-radius: 999px; }
+.bar.reached div { background: #EA580C; }
+.extra .edit { width: 36px; height: 36px; margin: -4px -4px -4px 0; border: 0; border-radius: 10px; background: transparent;
+  color: var(--nw-muted); padding: 0; flex: none; }
+.extra .edit ha-icon { color: inherit; }
+.extra .name { min-width: 0; line-height: 1.2; overflow-wrap: anywhere; }
+.extra .temp { white-space: nowrap; }
+.extra .goal { font-size: 13px; color: var(--nw-muted); }
+.extra .goal.reached { color: var(--nw-fg); font-weight: 600; }
+.extra .box input[type="text"] { text-align: left; font-size: 16px; }
+.clear { min-height: 36px; border-radius: 10px; border: 1px solid var(--nw-line); background: transparent; color: var(--nw-fg); font-size: 14px; }
 .probe .row { display: flex; gap: 8px; }
 .probe select { flex: 1; min-width: 0; height: 40px; border-radius: 10px; border: 1px solid var(--nw-line);
   background: var(--nw-field); color: var(--nw-fg); font: inherit; font-size: 13px; padding: 0 8px; }
 .probe .preset { flex: 1; min-width: 0; font-size: 13px; color: var(--nw-muted); align-self: center; }
-.probe .inline .label { width: 64px; }
+.probe .inline .label { width: auto; min-width: 64px; }
 .probe .step, .probe .box { background: var(--nw-field); }
 .action { min-height: 46px; border-radius: 12px; border: 0; font-size: 16px; font-weight: 700;
   display: flex; align-items: center; justify-content: center; gap: 10px; }
@@ -152,6 +176,7 @@ function num(value) {
 class NinjaWoodfireCard extends HTMLElement {
   constructor() {
     super();
+    this._extra = {}; // entity -> { name, target, at }, see EXTRA_KEY
     this._pending = {}; // key -> change chosen here, not yet reported back
     this._chain = Promise.resolve(); // changes are sent one at a time
     this.attachShadow({ mode: "open" });
@@ -163,10 +188,24 @@ class NinjaWoodfireCard extends HTMLElement {
     // empty puts the old value back.
     this.shadowRoot.addEventListener("pointerdown", (ev) => {
       this._touch = ev.pointerType === "touch" || ev.pointerType === "pen";
+      // Leaving a field redraws the card. Not while a button is held down: the
+      // button would be replaced and its click lost.
+      this._held = true;
+      const release = () => {
+        window.removeEventListener("pointerup", release, true);
+        window.removeEventListener("pointercancel", release, true);
+        setTimeout(() => { this._held = false; this._render(); }, 60);
+      };
+      window.addEventListener("pointerup", release, true);
+      window.addEventListener("pointercancel", release, true);
     });
     this.shadowRoot.addEventListener("focusin", (ev) => {
       const input = ev.target;
       if (!(input instanceof HTMLInputElement)) return;
+      if (input.type === "text") {
+        if (!this._touch) this._selectOnMouseUp = input;
+        return; // a name is edited as it is
+      }
       if (this._touch) {
         input.dataset.old = input.value;
         input.placeholder = input.value;
@@ -199,10 +238,14 @@ class NinjaWoodfireCard extends HTMLElement {
   }
 
   setConfig(config) {
+    if (config?.sensors !== undefined && !Array.isArray(config.sensors)) {
+      throw new Error("sensors must be a list of entities");
+    }
     this._config = config || {};
     this._grill = undefined;
     this._drawn = undefined;
     if (this._hass) this._load();
+    this._watchExtra();
   }
 
   set hass(hass) {
@@ -210,11 +253,19 @@ class NinjaWoodfireCard extends HTMLElement {
     this._checkConfirmed();
     if (this._grill) this._render();
     else if (!this._loading) this._load();
+    this._watchExtra();
+  }
+
+  connectedCallback() {
+    this._watchExtra();
   }
 
   disconnectedCallback() {
     // Leaving the page: send what was still waiting for more presses.
     for (const key of Object.keys(this._pending)) this._queue(key);
+    if (this._extraTimer) this._storeExtra();
+    this._unwatchExtra?.then((stop) => stop?.());
+    this._unwatchExtra = undefined;
   }
 
   async _load() {
@@ -280,7 +331,7 @@ class NinjaWoodfireCard extends HTMLElement {
   // ------------------------------------------------------------------ render
 
   _render() {
-    if (!this._grill || !this._hass) return;
+    if (!this._grill || !this._hass || this._held) return;
     const active = this.shadowRoot.activeElement;
     // Not while a field is being typed in or a list is open: redrawing would
     // throw away what is being typed or close the list.
@@ -289,6 +340,30 @@ class NinjaWoodfireCard extends HTMLElement {
     if (html === this._drawn) return;
     this._drawn = html;
     this.shadowRoot.innerHTML = `<style>${CSS}</style>${html}`;
+    this._fitRing();
+  }
+
+  // A phone set to a larger font enlarges the text but not the ring: shrink the
+  // text in the ring until it fits. Watched, because the size is only known once
+  // the card is on screen and the font has loaded.
+  _fitRing() {
+    this._ringWatch?.disconnect();
+    const box = this.shadowRoot.querySelector(".ring .in");
+    if (!box) return;
+    const lines = [...box.children];
+    const fit = () => {
+      const height = lines.reduce((sum, el) => sum + el.offsetHeight, 2);
+      let y = -height / 2;
+      let reach = 0; // farthest corner of the text from the centre
+      for (const el of lines) {
+        const edge = Math.max(Math.abs(y), Math.abs(y + el.offsetHeight));
+        reach = Math.max(reach, Math.hypot(el.offsetWidth / 2, edge));
+        y += el.offsetHeight + 2;
+      }
+      box.style.transform = reach > RING_ROOM ? `scale(${(RING_ROOM / reach).toFixed(3)})` : "";
+    };
+    this._ringWatch = new ResizeObserver(fit);
+    for (const el of lines) this._ringWatch.observe(el);
   }
 
   _html() {
@@ -306,7 +381,7 @@ class NinjaWoodfireCard extends HTMLElement {
       <span class="chip ${STATUS_STYLE[chip] || "neutral"}">${esc(chip)}</span></div>`);
 
     if (!online) {
-      parts.push(this._offline());
+      parts.push(this._offline(), ...this._extras());
     } else {
       const cooking = COOKING.includes(state);
       const idle = IDLE.includes(state);
@@ -315,15 +390,18 @@ class NinjaWoodfireCard extends HTMLElement {
         parts.push(`<button class="skip" data-press="skip_preheat"><ha-icon icon="mdi:skip-next"></ha-icon>Skip preheat</button>`);
       }
       parts.push(this._modes());
-      if (this._has("grill_level")) parts.push(this._level());
-      if (this._has("cook_temperature")) parts.push(this._field("cook_temperature", "Cook temperature"));
       const probeTarget = this._probeTargetSet();
+      const fields = [];
+      if (this._has("grill_level")) fields.push(this._level());
+      if (this._has("cook_temperature")) fields.push(this._field("cook_temperature", "Cook temp", "Cook temperature"));
+      if (!probeTarget && this._has("cook_time")) fields.push(this._field("cook_time", "Cook time"));
+      parts.push(`<div class="fields">${fields.join("")}</div>`);
       if (probeTarget) parts.push(`<div class="note">Cooking to the probe target, no timer.</div>`);
-      else if (this._has("cook_time")) parts.push(this._field("cook_time", "Cook time"));
       if (idle && this._id("woodfire")) parts.push(this._wood());
       for (const n of [1, 2]) {
         if (this._val(`probe${n}_plugged`) === "on") parts.push(this._probe(n, idle));
       }
+      parts.push(...this._extras());
       if (idle && this._id("start_cook")) {
         parts.push(`<button class="action start" data-press="start_cook"><ha-icon icon="mdi:play"></ha-icon>Start cook</button>`);
       }
@@ -401,7 +479,7 @@ class NinjaWoodfireCard extends HTMLElement {
     } else if (state === "Done") {
       pct = 1;
       value = "Done";
-      caption = "cook finished";
+      caption = "finished";
       color = "#41BDF5";
     } else if (probe) {
       const now = num(this._val(`probe${probe}_temp`));
@@ -500,16 +578,103 @@ class NinjaWoodfireCard extends HTMLElement {
       ${choose ? `<div class="row">${choose}</div>` : ""}${target}</div>`;
   }
 
+  // ----------------------------------------------------------- extra sensors
+
+  _extras() {
+    const always = this._config.sensors_show === "always";
+    return (this._config.sensors || [])
+      .filter((id) => {
+        const s = this._hass.states[id];
+        // Stays while it is being edited, also if the value drops out.
+        return always || id === this._editing || (s && !NO_VALUE.includes(s.state));
+      })
+      .map((id) => this._extraRow(id));
+  }
+
+  _extraRow(id) {
+    const s = this._hass.states[id];
+    const unit = s?.attributes.unit_of_measurement || "";
+    const { name, target } = this._given(id);
+    const label = name || s?.attributes.friendly_name || id;
+    const now = NO_VALUE.includes(s?.state) ? undefined : num(s?.state);
+    const shown = now !== undefined ? `${Math.round(now)} ${unit}`.trim()
+      : !s || NO_VALUE.includes(s.state) ? "—" : s.state;
+    const editing = id === this._editing;
+    let goal = "";
+    if (target !== undefined) {
+      const reached = now !== undefined && now >= target;
+      const pct = now === undefined || target <= 0 ? 0 : Math.max(0, Math.min(1, now / target));
+      const cls = reached ? " reached" : "";
+      goal = `<div class="bar${cls}"><div style="width:${reached ? 100 : Math.round(pct * 100)}%"></div></div>`;
+      if (!editing) goal += `<span class="goal${cls}">${esc(`${reached ? "Target reached:" : "Target"} ${target} ${unit}`.trim())}</span>`;
+    }
+    const e = esc(id);
+    const edit = editing ? `<div class="group inline"><span class="label">Name</span><div class="field"><div class="box">
+        <input type="text" maxlength="40" data-extra="${e}" data-field="name" aria-label="Name" value="${esc(name)}"
+        placeholder="${esc(s?.attributes.friendly_name || id)}"></div></div></div>
+      <div class="group inline"><span class="label">Target</span><div class="field">
+        <button class="step" data-extra-step="${e}" data-dir="-1" aria-label="Lower target">−</button>
+        <div class="box"><input type="number" inputmode="decimal" step="any" data-extra="${e}" data-field="target" aria-label="Target"
+        value="${esc(target)}"><span class="unit">${esc(unit)}</span></div>
+        <button class="step" data-extra-step="${e}" data-dir="1" aria-label="Higher target">+</button></div></div>
+      ${name || target !== undefined ? `<button class="clear" data-extra-clear="${e}">Clear name and target</button>` : ""}` : "";
+    return `<div class="probe extra"><div class="top"><ha-icon icon="mdi:thermometer"></ha-icon>
+      <span class="name">${esc(label)}</span><span class="temp">${esc(shown)}</span>
+      <button class="edit" data-extra-edit="${e}" aria-expanded="${editing}" aria-label="${editing ? "Done" : `Name and target of ${esc(label)}`}">
+      <ha-icon icon="${editing ? "mdi:check" : "mdi:pencil-outline"}"></ha-icon></button></div>${goal}${edit}</div>`;
+  }
+
+  // Name and target given on the card, unless they are too old.
+  _given(id) {
+    const given = this._extra[id];
+    return given && Date.now() - given.at < EXTRA_KEEP ? given : {};
+  }
+
+  _give(id, change) {
+    const { name, target } = { ...this._given(id), ...change };
+    this._extra = { ...this._extra };
+    if (name || target !== undefined) this._extra[id] = { name, target, at: Date.now() };
+    else delete this._extra[id];
+    clearTimeout(this._extraTimer);
+    this._extraTimer = setTimeout(() => this._storeExtra(), 500);
+    this._render();
+  }
+
+  async _storeExtra() {
+    clearTimeout(this._extraTimer);
+    this._extraTimer = undefined;
+    const value = Object.fromEntries(Object.entries(this._extra).filter(([, g]) => Date.now() - g.at < EXTRA_KEEP));
+    try {
+      await this._hass.callWS({ type: "frontend/set_user_data", key: EXTRA_KEY, value });
+    } catch (err) {
+      this._notify(err);
+    }
+  }
+
+  // Follow changes made on another device.
+  _watchExtra() {
+    if (this._unwatchExtra || !this.isConnected || !this._hass || !this._config?.sensors?.length) return;
+    this._unwatchExtra = this._hass.connection.subscribeMessage((msg) => {
+      if (this._extraTimer) return; // a change made here is about to be stored
+      this._extra = msg.value || {};
+      this._render();
+    }, { type: "frontend/subscribe_user_data", key: EXTRA_KEY }).catch((err) => { this._notify(err); });
+  }
+
   // ----------------------------------------------------------------- actions
+
+  _notify(err) {
+    this.dispatchEvent(new CustomEvent("hass-notification", {
+      detail: { message: err.message || String(err) }, bubbles: true, composed: true,
+    }));
+  }
 
   async _call(domain, service, key, data = {}) {
     try {
       await this._hass.callService(domain, service, { entity_id: this._id(key), ...data });
       return true;
     } catch (err) {
-      this.dispatchEvent(new CustomEvent("hass-notification", {
-        detail: { message: err.message || String(err) }, bubbles: true, composed: true,
-      }));
+      this._notify(err);
       this._drawn = undefined;
       this._render();
       return false;
@@ -586,7 +751,15 @@ class NinjaWoodfireCard extends HTMLElement {
     const el = ev.target.closest("button");
     if (!el) return;
     const d = el.dataset;
-    if (d.press) this._press(d.press);
+    if (d.extraEdit) {
+      this._editing = this._editing === d.extraEdit ? undefined : d.extraEdit;
+      this._render();
+    } else if (d.extraClear) this._give(d.extraClear, { name: undefined, target: undefined });
+    else if (d.extraStep) {
+      const fahrenheit = this._hass.states[d.extraStep]?.attributes.unit_of_measurement === "°F";
+      const old = this._given(d.extraStep).target;
+      this._give(d.extraStep, { target: old === undefined ? (fahrenheit ? 140 : 60) : old + Number(d.dir) });
+    } else if (d.press) this._press(d.press);
     else if (d.select) this._set("select", "select_option", d.select, "option", d.option);
     else if (d.toggle) this._call("switch", el.classList.contains("on") ? "turn_off" : "turn_on", d.toggle);
     else if (d.step) {
@@ -601,7 +774,12 @@ class NinjaWoodfireCard extends HTMLElement {
 
   _onChange(ev) {
     const el = ev.target;
-    if (el.dataset.number) {
+    if (el.dataset.extra) {
+      if (el.dataset.field === "name") this._give(el.dataset.extra, { name: el.value.trim() || undefined });
+      // An emptied field clears the target, except on a touch screen, where
+      // every field is emptied when it is tapped.
+      else if (el.value !== "" || !this._touch) this._give(el.dataset.extra, { target: num(el.value) });
+    } else if (el.dataset.number) {
       const v = num(el.value);
       if (v !== undefined) this._set("number", "set_value", el.dataset.number, "value", v);
     } else if (el.dataset.selectList) {
@@ -621,6 +799,37 @@ class NinjaWoodfireCard extends HTMLElement {
 
   static getStubConfig() {
     return {};
+  }
+
+  // The card's settings in the dashboard editor.
+  static getConfigForm() {
+    const labels = {
+      device_id: "Grill",
+      title: "Title",
+      sensors: "Extra sensors",
+      sensors_show: "Show extra sensors",
+    };
+    const help = {
+      device_id: "Only needed if you have more than one grill.",
+      title: "Leave empty for the name of the grill.",
+      sensors: "For example the probes of another thermometer. They are only shown; they do not control the grill.",
+    };
+    return {
+      schema: [
+        { name: "device_id", selector: { device: { filter: { integration: "ninja_woodfire" } } } },
+        { name: "title", selector: { text: {} } },
+        { name: "sensors", selector: { entity: { multiple: true, filter: { domain: "sensor" } } } },
+        {
+          name: "sensors_show",
+          selector: { select: { mode: "dropdown", options: [
+            { value: "with_value", label: "Only when they have a value" },
+            { value: "always", label: "Always" },
+          ] } },
+        },
+      ],
+      computeLabel: (field) => labels[field.name],
+      computeHelper: (field) => help[field.name],
+    };
   }
 }
 

@@ -10,6 +10,8 @@ Open items. For what the integration does today, see [README.md](README.md).
 
 ## Control
 
+- [ ] Re-ignite the woodfire during a cook, after refilling the pellets (on the grill: press the Woodfire button once). Needs a live test first. On the card with a warning to confirm that the smoke box has been refilled; in automations with an explicit "refilled" option.
+- [ ] Skip the ignition: the app has "Skip Ignition", with the same command as Skip Preheat. Needs a live test.
 - [ ] Check the manual probe target range on the grill's panel (turn the value all the way down and up). Home Assistant now allows 40–99 °C, which was never checked against the grill; a target of 8 °C sent over Bluetooth was accepted.
 
 ## Devices

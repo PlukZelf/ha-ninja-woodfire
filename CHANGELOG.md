@@ -9,12 +9,14 @@ The format is based on Keep a Changelog, and this project follows semantic versi
 ### Added
 
 - Dashboard card: tap the grill's logo or name to open its device page.
+- Dashboard card: show **extra sensors**, for example the probes of another
+  thermometer, with a temporary name and target of your own. The card's options
+  can now be set in the dashboard editor.
 - Notifications blueprint: choose more than one phone. An existing automation
   keeps working with its phone.
 - Notifications show the name of the grill, and each grill has its own, so two
   grills no longer replace each other's notifications. Use `{{ grill_name }}`
   in a title or message of your own. Re-import the blueprint to get this.
-
 - State **Close lid**: the lid is open while the woodfire is being lit.
 
 ### Changed
@@ -28,6 +30,9 @@ The format is based on Keep a Changelog, and this project follows semantic versi
 
 - Cook Time and Time Remaining are unknown while cooking to a probe target.
   They showed meaningless values: such a cook has no timer.
+- Dashboard card: with a larger font on the phone, the text in the ring no
+  longer runs over its edge and the temperature label (now "Cook temp") no
+  longer disappears behind the − button.
 - Dashboard card: a change during a cook is shown right away ("Sending to the
   grill…") instead of after a few seconds, and quick presses on − and + add up
   and are sent as one command.

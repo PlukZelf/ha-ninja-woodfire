@@ -111,6 +111,22 @@ are. The card draws its own markup in a shadow root and only calls the
 standard services (`select.select_option`, `number.set_value`,
 `switch.turn_on/off`, `button.press`), so all checks stay in the integration.
 
+- **Changes during a cook** are shown at once and sent one second after the
+  last press, one command at a time. The card falls back to the grill's value
+  when a command fails or the grill has not confirmed it within 15 seconds.
+- **Extra sensors** (card options `sensors` and `sensors_show`) are read only.
+  Their temporary name and target are kept in Home Assistant's per-user
+  frontend storage (key `ninja_woodfire_sensors`) for 24 hours, not in the
+  integration.
+
+## Notifications blueprint
+
+`blueprints/automation/ninja_woodfire/grill_notifications.yaml` is separate
+from the integration: users import it themselves. It finds the grill's
+entities through the chosen device and sends each notification to every chosen
+phone. Notification tags are per grill, so two grills do not replace each
+other's notifications.
+
 ## Files
 
 ```text
