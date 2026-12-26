@@ -12,6 +12,11 @@ The format is based on Keep a Changelog, and this project follows semantic versi
   thermometer you are not using. It comes back when you want, or by itself
   after 24 hours.
 
+### Changed
+
+- Dashboard card: a **Done** button closes the name and target of an extra
+  sensor, instead of a check mark.
+
 ## 0.10.0
 
 ### Added

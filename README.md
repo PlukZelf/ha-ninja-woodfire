@@ -210,7 +210,7 @@ sensors:
   - sensor.my_thermometer_probe_2
 ```
 
-They are shown below the grill's own probes, also when the grill is off. They are for reading only: they do not control the grill and send no notification. Select the pencil next to a sensor to give it a name ("Brisket") and a target for this cook; a bar then shows how far it is, and turns orange when the target is reached. This changes nothing in the sensor itself. The name and target are the same on all devices where you are logged in as the same user, and are forgotten 24 hours after the last change or with **Clear name and target**.
+They are shown below the grill's own probes, also when the grill is off. They are for reading only: they do not control the grill and send no notification. Select the pencil next to a sensor to give it a name ("Brisket") and a target for this cook, then **Done**; a bar then shows how far it is, and turns orange when the target is reached. This changes nothing in the sensor itself. The name and target are the same on all devices where you are logged in as the same user, and are forgotten 24 hours after the last change or with **Clear name and target**.
 
 Using only one probe of a thermometer that always reports four? Select the pencil and then **Hide for now**. The card then shows a line such as "3 sensors hidden"; select it to bring them back. A hidden sensor also comes back by itself after 24 hours.
 

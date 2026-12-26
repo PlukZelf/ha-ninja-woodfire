@@ -140,6 +140,7 @@ button:disabled { cursor: default; opacity: 0.55; }
 .extra .goal.reached { color: var(--nw-fg); font-weight: 600; }
 .extra .box input[type="text"] { text-align: left; font-size: 16px; }
 .clear { min-height: 36px; border-radius: 10px; border: 1px solid var(--nw-line); background: transparent; color: var(--nw-fg); font-size: 14px; }
+.done { min-height: 40px; border: 0; border-radius: 10px; background: #F59E0B; color: #141B26; font-size: 15px; font-weight: 600; }
 .hidden .more { min-height: 36px; border: 0; background: transparent; color: var(--nw-muted); font-size: 13px; padding: 0 12px; }
 .hidden .top { display: flex; align-items: center; gap: 10px; padding: 4px 12px; color: var(--nw-muted); font-size: 14px; }
 .hidden .top .name { flex: 1; }
@@ -639,12 +640,13 @@ class NinjaWoodfireCard extends HTMLElement {
         <div class="box"><input type="number" inputmode="decimal" step="any" data-extra="${e}" data-field="target" aria-label="Target"
         value="${esc(target)}"><span class="unit">${esc(unit)}</span></div>
         <button class="step" data-extra-step="${e}" data-dir="1" aria-label="Higher target">+</button></div></div>
+      <button class="done" data-extra-edit="${e}">Done</button>
       ${name || target !== undefined ? `<button class="clear" data-extra-clear="${e}">Clear name and target</button>` : ""}
       <button class="clear" data-extra-hide="${e}" data-hide="1">Hide for now</button>` : "";
     return `<div class="probe extra"><div class="top"><ha-icon icon="mdi:thermometer"></ha-icon>
       <span class="name">${esc(label)}</span><span class="temp">${esc(shown)}</span>
-      <button class="edit" data-extra-edit="${e}" aria-expanded="${editing}" aria-label="${editing ? "Done" : `Name and target of ${esc(label)}`}">
-      <ha-icon icon="${editing ? "mdi:check" : "mdi:pencil-outline"}"></ha-icon></button></div>${goal}${edit}</div>`;
+      ${editing ? "" : `<button class="edit" data-extra-edit="${e}" aria-label="Name and target of ${esc(label)}">
+      <ha-icon icon="mdi:pencil-outline"></ha-icon></button>`}</div>${goal}${edit}</div>`;
   }
 
   // Name, target and hiding given on the card, unless they are too old.
