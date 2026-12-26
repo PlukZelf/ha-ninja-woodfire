@@ -502,7 +502,7 @@ async def test_skip_preheat(hass: HomeAssistant, mock_commands) -> None:
     assert mock_commands.await_args_list[-1].args[6] is True
 
 
-async def test_woodfire_off_again_after_smoke(hass: HomeAssistant, mock_commands) -> None:
+async def test_smoke_gives_back_the_woodfire_choice(hass: HomeAssistant, mock_commands) -> None:
     entry = await setup_grill(hass)
     await broadcast(hass, entry, IDLE)
     assert state(hass, "switch", "woodfire") == STATE_OFF  # off by default
@@ -514,6 +514,10 @@ async def test_woodfire_off_again_after_smoke(hass: HomeAssistant, mock_commands
     await call(hass, "switch", "turn_on", eid(hass, "switch", "woodfire"))
     await call(hass, "select", "select_option", eid(hass, "select", "cook_mode_select"), option="Bake")
     assert state(hass, "switch", "woodfire") == STATE_ON
+    # Also after a visit to Smoke (choosing Smoke twice changes nothing).
+    for option in ("Smoke", "Smoke", "Grill"):
+        await call(hass, "select", "select_option", eid(hass, "select", "cook_mode_select"), option=option)
+        assert state(hass, "switch", "woodfire") == STATE_ON
 
 
 async def test_changes_during_cook_are_sent(hass: HomeAssistant, mock_commands) -> None:

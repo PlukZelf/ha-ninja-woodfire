@@ -1,9 +1,8 @@
 // Ninja Woodfire dashboard card.
 //
 // Finds the grill's entities through the integration (by their fixed keys, not
-// their entity IDs) and draws its own card in the style of the integration's
-// icon: light or dark, following the Home Assistant theme. Only what applies
-// right now is shown.
+// their entity IDs) and draws its own card: light or dark, following the Home
+// Assistant theme. Only what applies right now is shown.
 
 const IDLE = ["Idle", "Done", "Lid or grill"];
 const COOKING = ["Igniting", "Preheating", "Add food", "Cooking", "Turn food", "Resting", "Close lid"];
@@ -564,7 +563,10 @@ class NinjaWoodfireCard extends HTMLElement {
     let choose = "";
     if (preset && preset.state !== "unavailable") {
       if (idle) {
-        const opts = (preset.attributes.options || []).map((o) => `<option value="${esc(o)}"${o === preset.state ? " selected" : ""}>${esc(o)}</option>`).join("");
+        // Without the food presets; one that is already chosen stays visible.
+        const options = (preset.attributes.options || []).filter((o) => !this._config.hide_probe_presets
+          || o === "Off" || o === "Manual" || o === preset.state);
+        const opts = options.map((o) => `<option value="${esc(o)}"${o === preset.state ? " selected" : ""}>${esc(o)}</option>`).join("");
         choose = `<select data-select-list="probe${n}_preset" aria-label="Probe ${n} preset">${opts}</select>`;
       } else {
         choose = `<span class="preset">${esc(preset.state === "Off" ? "No target" : preset.state)}</span>`;
@@ -806,18 +808,21 @@ class NinjaWoodfireCard extends HTMLElement {
     const labels = {
       device_id: "Grill",
       title: "Title",
+      hide_probe_presets: "Hide the food presets of the probes",
       sensors: "Extra sensors",
       sensors_show: "Show extra sensors",
     };
     const help = {
       device_id: "Only needed if you have more than one grill.",
       title: "Leave empty for the name of the grill.",
+      hide_probe_presets: "Probe 1 and 2 then only offer Off and Manual, not Beef, Chicken and so on.",
       sensors: "For example the probes of another thermometer. They are only shown; they do not control the grill.",
     };
     return {
       schema: [
         { name: "device_id", selector: { device: { filter: { integration: "ninja_woodfire" } } } },
         { name: "title", selector: { text: {} } },
+        { name: "hide_probe_presets", selector: { boolean: {} } },
         { name: "sensors", selector: { entity: { multiple: true, filter: { domain: "sensor" } } } },
         {
           name: "sensors_show",
@@ -839,6 +844,6 @@ if (!customElements.get("ninja-woodfire-card")) {
   window.customCards.push({
     type: "ninja-woodfire-card",
     name: "Ninja Woodfire",
-    description: "Status and controls of the grill, in the style of its icon. Only what applies right now is shown.",
+    description: "Status and controls of the grill. Only what applies right now is shown.",
   });
 }

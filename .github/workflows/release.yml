@@ -70,7 +70,7 @@ jobs:
             cat <<'NOTES'
           ## Installation
 
-          **Marketplace (Home Assistant 2026.11+):** Settings → Marketplace → Add from link → `PlukZelf/ha-ninja-woodfire` → Install.
+          **Marketplace:** Settings → Marketplace → Add from link → `PlukZelf/ha-ninja-woodfire` → Install.
 
           **HACS (Home Assistant 2026.10 and older):** HACS → Integrations → ⋮ → Custom repositories → add `https://github.com/PlukZelf/ha-ninja-woodfire` as *Integration* → Install.
 

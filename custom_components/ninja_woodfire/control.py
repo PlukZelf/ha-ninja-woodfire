@@ -92,6 +92,7 @@ class NinjaWoodfireControl:
         self._address = coordinator.address
         self._lock = asyncio.Lock()
         self.plan = CookPlan()
+        self._woodfire_before_smoke = False
         self._listeners: list[Callable[[], None]] = []
 
     # ------------------------------------------------------------------ state
@@ -199,15 +200,17 @@ class NinjaWoodfireControl:
                 probes=self._live_probes(),
             )
         else:
-            was_always = MODE_LIMITS[self.plan.mode].woodfire_always if self.plan.mode in MODE_LIMITS else False
+            was_always = self.limits.woodfire_always
             self.plan.mode = mode
             self.plan.temp_c = limits.fit_temp(self.plan.temp_c)
             self.plan.minutes = limits.fit_minutes(self.plan.minutes)
             if limits.woodfire_always:
+                if not was_always:
+                    self._woodfire_before_smoke = self.plan.woodfire
                 self.plan.woodfire = True
             elif was_always:
-                # Leaving Smoke: woodfire was forced on, back to the default (off).
-                self.plan.woodfire = False
+                # Leaving Smoke, which forced woodfire on: back to the user's choice.
+                self.plan.woodfire = self._woodfire_before_smoke
             self._notify()
 
     async def async_set_temperature(self, celsius: int) -> None:

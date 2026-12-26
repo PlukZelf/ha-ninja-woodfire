@@ -37,10 +37,10 @@ In this document the grill's Bluetooth address is written as `AA:BB:CC:DD:EE:FF`
 | Lid | `binary_sensor.ninja_woodfire_lid` | Binary sensor (opening) |
 | Grill Temperature | `sensor.ninja_woodfire_grill_temperature` | Sensor, temperature (reported in °F, shown in your unit) |
 | Time Remaining | `sensor.ninja_woodfire_time_remaining` | Sensor, duration |
-| Probe 1 Temperature | `sensor.ninja_woodfire_probe_1_temperature` | Sensor, °C |
+| Probe 1 Temperature | `sensor.ninja_woodfire_probe_1_temperature` | Sensor, temperature (shown in your unit) |
 | Probe 1 Target | `number.ninja_woodfire_probe_1_target` | Number, 40–99 °C, only while probe 1 is plugged in |
 | Probe 1 Preset | `select.ninja_woodfire_probe_1_preset` | Select: Off, Manual, food/doneness presets |
-| Probe 2 Temperature | `sensor.ninja_woodfire_probe_2_temperature` | Sensor, °C |
+| Probe 2 Temperature | `sensor.ninja_woodfire_probe_2_temperature` | Sensor, temperature (shown in your unit) |
 | Probe 2 Target | `number.ninja_woodfire_probe_2_target` | Number, as probe 1 |
 | Probe 2 Preset | `select.ninja_woodfire_probe_2_preset` | Select, as probe 1 |
 | Connected | `binary_sensor.ninja_woodfire_connected` | Binary sensor (connectivity) |
@@ -129,7 +129,7 @@ Each command from Home Assistant takes a few seconds (connect, send, disconnect)
 
 ### 3.1 Installation and upgrade (INST)
 
-**INST-1 — Install via the Marketplace (Home Assistant 2026.11 and newer)**
+**INST-1 — Install via the Marketplace**
 
 - Preconditions: Home Assistant 2026.11 or newer; integration not installed; a GitHub connection is available.
 - Steps:
@@ -303,7 +303,7 @@ Each command from Home Assistant takes a few seconds (connect, send, disconnect)
   2. Plug in probe 1. Wait about 30 seconds.
   3. Warm the probe tip (for example in warm water) and compare with the grill's display.
   4. Unplug the probe.
-- Expected: Without probe: Probe 1 Connected is off and Probe 1 Temperature is *unknown*. With probe: Probe 1 Connected turns on and Probe 1 Temperature shows the probe temperature in °C, following the grill display. After unplugging: back to off / *unknown*.
+- Expected: Without probe: Probe 1 Connected is off and Probe 1 Temperature is *unknown*. With probe: Probe 1 Connected turns on and Probe 1 Temperature shows the probe temperature in your Home Assistant unit, following the grill display. After unplugging: back to off / *unknown*.
 
 **MON-7 — Probe 1 Target**
 
@@ -790,12 +790,12 @@ Preconditions for all CARD tests: a dashboard with the card (`type: custom:ninja
 **CARD-3 — Idle settings**
 
 - Steps: Pick each cook mode with the buttons. In Grill, pick LO, MED, HI. Type a cook time and a temperature; use − and +. Switch woodfire on and off; pick Smoke.
-- Expected: Grill shows Grill level and no temperature; the other modes show Cook temp. A typed value is taken on Enter or when leaving the field, and moved into the mode's range. Clicking a field selects its value (computer); tapping empties it with the old value as a hint, and leaving it empty keeps the old value (phone). Woodfire is off by default; with Smoke it is on and cannot be changed, and it is off again after leaving Smoke. Nothing is sent to the grill.
+- Expected: Grill shows Grill level and no temperature; the other modes show Cook temp. A typed value is taken on Enter or when leaving the field, and moved into the mode's range. Clicking a field selects its value (computer); tapping empties it with the old value as a hint, and leaving it empty keeps the old value (phone). Woodfire is off by default; with Smoke it is on and cannot be changed, and after leaving Smoke it is back to what you had chosen before. Nothing is sent to the grill.
 
 **CARD-4 — Probe**
 
 - Steps: Plug in probe 1. Pick a preset, then Manual, then Off.
-- Expected: A probe tile appears with the probe temperature. With a preset or Manual, Cook time is replaced by "Cooking to the probe target, no timer"; with Manual a Target row with − and + appears. With Off, Cook time is back. Unplugged, the tile disappears.
+- Expected: A probe tile appears with the probe temperature. With a preset or Manual, Cook time is replaced by "Cooking to the probe target, no timer"; with Manual a Target row with − and + appears. With Off, Cook time is back. Unplugged, the tile disappears. With *Hide the food presets of the probes* on in the card's settings, the list only has Off and Manual (and a preset that was already chosen).
 
 **CARD-5 — During a cook**
 

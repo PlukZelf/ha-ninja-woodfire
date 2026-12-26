@@ -12,6 +12,8 @@ The format is based on Keep a Changelog, and this project follows semantic versi
 - Dashboard card: show **extra sensors**, for example the probes of another
   thermometer, with a temporary name and target of your own. The card's options
   can now be set in the dashboard editor.
+- Dashboard card: option to hide the food presets of the probes, so the list
+  only has Off and Manual.
 - Notifications blueprint: choose more than one phone. An existing automation
   keeps working with its phone.
 - Notifications show the name of the grill, and each grill has its own, so two
@@ -28,6 +30,7 @@ The format is based on Keep a Changelog, and this project follows semantic versi
 
 ### Fixed
 
+- Woodfire you switched on stays on when you pick Smoke and then another mode.
 - Cook Time and Time Remaining are unknown while cooking to a probe target.
   They showed meaningless values: such a cook has no timer.
 - Dashboard card: with a larger font on the phone, the text in the ring no
@@ -71,7 +74,7 @@ The format is based on Keep a Changelog, and this project follows semantic versi
 ### Added
 
 - **Dashboard card** (`custom:ninja-woodfire-card`), installed with the
-  integration. Own look in the colours of the icon, light or dark following
+  integration. Light or dark, following
   the Home Assistant theme. Cook modes and grill level as buttons; cook
   temperature, cook time and probe target can be typed or changed with − and
   +; a ring for preheat progress, time left or probe temperature; probe tiles;

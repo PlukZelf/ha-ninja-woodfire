@@ -568,12 +568,13 @@ connectedToBluetooth / connectedToInternet / error
     (display aan, idle, geen cook) = knop Power On. Uitzetten via BLE kan
     niet (geen commando in de app; stop op een idle grill doet niets).
 - **Dashboardkaart** (`frontend.py` + `frontend/ninja-woodfire-card.js`):
-  eigen kaart in de stijl van het icoon, licht/donker volgens het HA-thema.
+  eigen kaart, licht/donker volgens het HA-thema.
   Vindt entiteiten via websocket `ninja_woodfire/grills` op de vaste key in de
   unique_id (nooit op entity-ID-prefix). Gebruikt alleen standaard services.
   Tekent niet opnieuw terwijl een invoerveld/lijst focus heeft. Teksten in de
   kaart: Engels. Wijzigingen tijdens een cook zijn direct zichtbaar en gaan 1 s
-  na de laatste druk als één commando weg. Optie `sensors`/`sensors_show`: extra
+  na de laatste druk als één commando weg. Optie `hide_probe_presets`:
+  alleen Off/Manual in de probe-lijst. Optie `sensors`/`sensors_show`: extra
   sensors (alleen lezen) met tijdelijke naam/doel, 24 u bewaard in HA's
   frontend-opslag per gebruiker.
 - **Meldingen-blueprint** (`blueprints/automation/ninja_woodfire/`): online, add
