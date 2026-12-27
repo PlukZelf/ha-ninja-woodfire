@@ -64,6 +64,7 @@ class NinjaWoodfireCoordinator(DataUpdateCoordinator[NinjaState]):
         self._half_buffer: dict[int, tuple[float, bytes]] = {}
         self._single_half_streak = 0
         self._issue_active = False
+        self._logged_gone = False
         self._connect_enabled = connect_enabled
         # Set by __init__.async_setup_entry; shared by all control entities.
         self.control: NinjaWoodfireControl
@@ -134,6 +135,7 @@ class NinjaWoodfireCoordinator(DataUpdateCoordinator[NinjaState]):
         else:
             self._scanner.stop()
             self._last_seen_monotonic = 0.0
+            self._logged_gone = False
             self._half_buffer.clear()
             self._single_half_streak = 0
             self._clear_passive_scanning_issue()
@@ -163,6 +165,9 @@ class NinjaWoodfireCoordinator(DataUpdateCoordinator[NinjaState]):
             _LOGGER.debug("Advert decode failed for %s: %s", self._address, err)
             return
         self._last_seen_monotonic = time.monotonic()
+        if self._logged_gone:
+            _LOGGER.info("%s is back: receiving its broadcasts again", self._device_name)
+            self._logged_gone = False
         new_state.connected = new_state.state != "Off"
         self._state = new_state
         self.async_set_updated_data(self._state)
@@ -249,5 +254,11 @@ class NinjaWoodfireCoordinator(DataUpdateCoordinator[NinjaState]):
 
     async def _async_update_data(self) -> NinjaState:
         """Heartbeat: refresh the 'recently seen' flag; never fails."""
+        if self._last_seen_monotonic and not self.is_recently_seen and not self._logged_gone:
+            _LOGGER.info(
+                "%s is gone: no broadcasts received for %d seconds (unplugged or out of range)",
+                self._device_name, _SEEN_STALE_AFTER,
+            )
+            self._logged_gone = True
         self._state.connected = self.is_connected
         return self._state

@@ -14,6 +14,9 @@
         "description": "Wil je **{name}** ({address}) toevoegen aan Home Assistant?\n\nBevestig alleen als dit jouw apparaat is."
       }
     },
+    "error": {
+      "invalid_address": "Dit is geen Bluetooth-adres. Het ziet eruit als AA:BB:CC:DD:EE:FF."
+    },
     "abort": {
       "already_configured": "Dit apparaat is al geconfigureerd.",
       "not_ninja_device": "Dit apparaat lijkt geen Ninja Woodfire te zijn."

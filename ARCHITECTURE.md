@@ -49,7 +49,9 @@ Control
 - Presence is advertisement recency: the grill counts as on and in range while
   a complete broadcast was decoded in the last 25 seconds. A heartbeat every
   10 seconds re-evaluates this. The Connected binary sensor, State `Off` and
-  the availability of the control entities follow from it.
+  the availability of all other entities follow from it (`entity.py`), so no
+  old values are shown. Losing and finding the grill is logged once, at info
+  level.
 - The Connect switch stops and starts listening to the grill.
 
 ## Control
@@ -141,7 +143,7 @@ custom_components/ninja_woodfire/
   control.py         cook plan and command sending
   gatt_crypto.py     command encoding and encryption
   const.py           cook modes, mode limits, probe presets
-  entity.py          shared base for control entities
+  entity.py          shared bases for all entities and for control entities
   protocol.py        state types
   sensor.py, binary_sensor.py, number.py, select.py, switch.py, button.py
   diagnostics.py     diagnostics download (address masked)

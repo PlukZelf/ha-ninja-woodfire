@@ -10,6 +10,10 @@ from . import NinjaWoodfireConfigEntry
 from .entity import NinjaControlEntity
 
 
+# The grill takes one command at a time.
+PARALLEL_UPDATES = 1
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: NinjaWoodfireConfigEntry,

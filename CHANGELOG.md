@@ -16,6 +16,10 @@ The format is based on Keep a Changelog, and this project follows semantic versi
 
 - Dashboard card: a **Done** button closes the name and target of an extra
   sensor, instead of a check mark.
+- Sensors are unavailable when the grill is unplugged or out of range. They kept
+  showing the last value, such as an old temperature, as if it were current.
+- The log says once when the grill is gone and when it is back.
+- A Bluetooth address typed by hand is checked during setup.
 
 ## 0.10.0
 

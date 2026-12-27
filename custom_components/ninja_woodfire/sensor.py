@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -15,21 +14,23 @@ from homeassistant.components.sensor import (
 from homeassistant.const import PERCENTAGE, UnitOfTemperature, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import NinjaWoodfireConfigEntry
-from .const import DOMAIN
 from .coordinator import NinjaWoodfireCoordinator
+from .entity import NinjaEntity
 from .protocol import NinjaState
 
 
 
 STATE_OPTIONS = ["Off", "Idle", "Igniting", "Preheating", "Add food", "Cooking", "Turn food", "Resting", "Done", "Lid or grill", "Close lid"]
 
+# Read only; the coordinator receives the data.
+PARALLEL_UPDATES = 0
+
+
 @dataclass(frozen=True, kw_only=True)
 class NinjaSensorDescription(SensorEntityDescription):
     value_fn: Callable[[NinjaState], float | int | str | None]
-    attrs_fn: Callable[[NinjaState], dict[str, Any]] | None = None
 
 
 SENSOR_DESCRIPTIONS: tuple[NinjaSensorDescription, ...] = (
@@ -100,36 +101,24 @@ async def async_setup_entry(
     )
 
 
-class NinjaWoodfireSensor(CoordinatorEntity[NinjaWoodfireCoordinator], SensorEntity):
+class NinjaWoodfireSensor(NinjaEntity, SensorEntity):
     entity_description: NinjaSensorDescription
-    _attr_has_entity_name = True
 
     def __init__(
         self,
         coordinator: NinjaWoodfireCoordinator,
         description: NinjaSensorDescription,
     ) -> None:
-        super().__init__(coordinator)
+        super().__init__(coordinator, description.key)
         self.entity_description = description
-        self._attr_unique_id = f"{coordinator.address}_{description.key}"
-        self._attr_device_info = {
-            "identifiers": {(DOMAIN, coordinator.address)},
-            "name": coordinator.device_name,
-            "manufacturer": "Ninja",
-            "model": "Woodfire Pro",
-        }
+
+    @property
+    def available(self) -> bool:
+        # State says "Off" when the grill is gone, so it is always readable.
+        return self.entity_description.key == "state" or super().available
 
     @property
     def native_value(self) -> float | int | str | None:
         if self.entity_description.key == "state" and not self.coordinator.is_recently_seen:
             return "Off"
-        if self.coordinator.data is None:
-            return None
         return self.entity_description.value_fn(self.coordinator.data)
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any] | None:
-        fn = self.entity_description.attrs_fn
-        if fn is None or self.coordinator.data is None:
-            return None
-        return fn(self.coordinator.data)

@@ -12,12 +12,15 @@ from homeassistant.components.binary_sensor import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import NinjaWoodfireConfigEntry
-from .const import DOMAIN
 from .coordinator import NinjaWoodfireCoordinator
+from .entity import NinjaEntity
 from .protocol import NinjaState
+
+
+# Read only; the coordinator receives the data.
+PARALLEL_UPDATES = 0
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -66,24 +69,16 @@ async def async_setup_entry(
     )
 
 
-class NinjaWoodfireBinarySensor(CoordinatorEntity[NinjaWoodfireCoordinator], BinarySensorEntity):
+class NinjaWoodfireBinarySensor(NinjaEntity, BinarySensorEntity):
     entity_description: NinjaBinarySensorDescription
-    _attr_has_entity_name = True
 
     def __init__(
         self,
         coordinator: NinjaWoodfireCoordinator,
         description: NinjaBinarySensorDescription,
     ) -> None:
-        super().__init__(coordinator)
+        super().__init__(coordinator, description.key)
         self.entity_description = description
-        self._attr_unique_id = f"{coordinator.address}_{description.key}"
-        self._attr_device_info = {
-            "identifiers": {(DOMAIN, coordinator.address)},
-            "name": coordinator.device_name,
-            "manufacturer": "Ninja",
-            "model": "Woodfire Pro",
-        }
 
     @property
     def available(self) -> bool:
@@ -98,6 +93,4 @@ class NinjaWoodfireBinarySensor(CoordinatorEntity[NinjaWoodfireCoordinator], Bin
     def is_on(self) -> bool | None:
         if self.entity_description.key == "connected":
             return self.coordinator.is_connected
-        if self.coordinator.data is None:
-            return None
         return self.entity_description.value_fn(self.coordinator.data)

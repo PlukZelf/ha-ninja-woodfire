@@ -14,6 +14,7 @@ Security:
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any
 
 import voluptuous as vol
@@ -29,6 +30,8 @@ from homeassistant.core import callback
 from .const import BLE_NAME_PREFIX, CONF_ADDRESS, DOMAIN, NINJA_SERVICE_UUID
 
 _LOGGER = logging.getLogger(__name__)
+
+_ADDRESS = re.compile(r"[0-9A-F]{2}(:[0-9A-F]{2}){5}")
 
 STEP_USER_SCHEMA = vol.Schema(
     {
@@ -61,10 +64,8 @@ def _get_manufacturer_name(info: BluetoothServiceInfoBleak) -> str | None:
         0x00e0: "Google",
     }
 
-    for mfg_id in info.manufacturer_data:
-        return manufacturer_map.get(mfg_id, f"Mfg: {mfg_id:#06x}")
-
-    return None
+    mfg_id = next(iter(info.manufacturer_data))
+    return manufacturer_map.get(mfg_id, f"Mfg: {mfg_id:#06x}")
 
 
 class NinjaWoodfireConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -132,11 +133,16 @@ class NinjaWoodfireConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             address = user_input[CONF_ADDRESS].strip()
             name = user_input.get(CONF_NAME, "Ninja Woodfire")
+            if address not in discovered:
+                # Typed by hand: write it the way Home Assistant does.
+                address = address.upper().replace("-", ":")
+                if not _ADDRESS.fullmatch(address):
+                    errors[CONF_ADDRESS] = "invalid_address"
 
-            await self.async_set_unique_id(address)
-            self._abort_if_unique_id_configured()
-
-            return self._create_entry(address=address, name=name)
+            if not errors:
+                await self.async_set_unique_id(address)
+                self._abort_if_unique_id_configured()
+                return self._create_entry(address=address, name=name)
 
         if discovered:
             schema = vol.Schema(
@@ -150,7 +156,7 @@ class NinjaWoodfireConfigFlow(ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="user",
-            data_schema=schema,
+            data_schema=self.add_suggested_values_to_schema(schema, user_input),
             errors=errors,
         )
 

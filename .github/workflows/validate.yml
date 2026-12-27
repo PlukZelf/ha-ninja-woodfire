@@ -82,4 +82,7 @@ jobs:
           "
 
       - name: Run tests
-        run: python -m pytest tests/ -vv -ra
+        run: python -m pytest tests/ -vv -ra --cov --cov-report=term-missing
+
+      - name: Test the dashboard card
+        run: node --test tests/card.test.js

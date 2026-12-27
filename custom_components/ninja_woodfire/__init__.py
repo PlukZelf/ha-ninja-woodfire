@@ -148,6 +148,7 @@ def _remove_obsolete_entities(hass: HomeAssistant, entry: ConfigEntry, address: 
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: NinjaWoodfireConfigEntry) -> bool:
-    coordinator = entry.runtime_data
-    await coordinator.async_stop()
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded:
+        await entry.runtime_data.async_stop()
+    return unloaded

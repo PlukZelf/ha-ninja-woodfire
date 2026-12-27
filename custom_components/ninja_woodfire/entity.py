@@ -1,4 +1,4 @@
-"""Shared base for the Ninja Woodfire control entities."""
+"""Shared bases for the Ninja Woodfire entities."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ from .control import NinjaWoodfireControl
 from .coordinator import NinjaWoodfireCoordinator
 
 
-class NinjaControlEntity(CoordinatorEntity[NinjaWoodfireCoordinator]):
-    """Entity backed by the grill's live state plus the shared cook plan."""
+class NinjaEntity(CoordinatorEntity[NinjaWoodfireCoordinator]):
+    """Entity of one grill; unavailable while no broadcasts come in."""
 
     _attr_has_entity_name = True
 
@@ -25,12 +25,16 @@ class NinjaControlEntity(CoordinatorEntity[NinjaWoodfireCoordinator]):
         }
 
     @property
-    def control(self) -> NinjaWoodfireControl:
-        return self.coordinator.control
+    def available(self) -> bool:
+        return super().available and self.coordinator.is_recently_seen
+
+
+class NinjaControlEntity(NinjaEntity):
+    """Entity backed by the grill's live state plus the shared cook plan."""
 
     @property
-    def available(self) -> bool:
-        return super().available and self.control.available
+    def control(self) -> NinjaWoodfireControl:
+        return self.coordinator.control
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()

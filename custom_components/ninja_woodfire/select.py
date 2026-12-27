@@ -26,6 +26,9 @@ from .const import (
 from .entity import NinjaControlEntity
 from .gatt_crypto import NO_PROBE, ProbeCommand
 
+# The grill takes one command at a time.
+PARALLEL_UPDATES = 1
+
 _MODE_BY_NAME = {COOK_MODES[number]: number for number in MODE_LIMITS}
 
 

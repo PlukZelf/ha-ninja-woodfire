@@ -49,6 +49,7 @@ pip install pytest-homeassistant-custom-component pycryptodome
 # plus the requirements of Home Assistant's bluetooth integration;
 # .github/workflows/validate.yml shows how CI collects and installs them
 pytest tests/ -v
+node --test tests/card.test.js   # the dashboard card; needs Node.js, no packages
 ```
 
 See [TESTING.md](TESTING.md#2-automated-tests) for what the tests cover.

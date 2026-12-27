@@ -65,6 +65,12 @@ Then restart Home Assistant.
 
 No pairing is needed.
 
+### Removing the integration
+
+1. **Settings → Devices & Services → Ninja Woodfire → ⋮ → Delete**. This removes the grill with its entities; nothing changes on the grill itself.
+2. Remove the dashboard card and any automations made with the notifications blueprint.
+3. To remove the files too, uninstall Ninja Woodfire in the Marketplace or HACS (or delete `/config/custom_components/ninja_woodfire`) and restart Home Assistant.
+
 ## Active scanning required
 
 The grill splits its status across two Bluetooth packets: one rides in the regular advertisement, the other in the **scan response**. The scan response is only sent to scanners that do *active* scanning. With passive scanning, Home Assistant only receives half of the data and can never read the grill's state.
@@ -115,7 +121,7 @@ All entities belong to one device per grill. Entity IDs are based on the device 
 
 Temperatures are shown and set in the unit set in Home Assistant (°C or °F). A value in °F is rounded to the nearest temperature the grill allows in that mode.
 
-Control entities are unavailable while the grill is off or out of range. The "while cooking" behaviour below also applies while the grill is igniting, preheating or waiting for food.
+When no broadcasts come in (unplugged, out of range, or Connect turned off), the sensors and controls are unavailable instead of keeping an old value; only State (`Off`), Connected and the Connect switch stay readable. A grill that is switched off but plugged in still reports its values. The "while cooking" behaviour below also applies while the grill is igniting, preheating or waiting for food.
 
 The limits are those of the grill's own panel:
 
@@ -279,6 +285,7 @@ Run the tests with:
 
 ```bash
 pytest tests/ -v
+node --test tests/card.test.js   # the dashboard card
 ```
 
 ## Contributing

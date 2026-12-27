@@ -593,7 +593,8 @@ docs: update gatt spec
 
 ## Testcommando's
 ```bash
-pytest tests/ -v
+pytest tests/ -v            # met --cov: minimaal 95% (ook in CI)
+node --test tests/card.test.js
 ```
 
 ## Belangrijke bevindingen

@@ -29,3 +29,8 @@ def test_diagnostics_mask_the_mac() -> None:
     assert diag["decoded_fields"]["mac_bytes"] == "**REDACTED**"
     assert "** ** ** ** ** **" in diag["decoded_plaintext_hex"]
     assert "raw_encrypted_hex" not in diag
+
+
+def test_diagnostics_without_data() -> None:
+    entry = SimpleNamespace(runtime_data=SimpleNamespace(data=None))
+    assert asyncio.run(async_get_config_entry_diagnostics(None, entry)) == {"error": "No data available yet"}

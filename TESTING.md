@@ -96,9 +96,10 @@ source .venv/bin/activate
 pip install pytest-homeassistant-custom-component pycryptodome
 # plus the requirements of Home Assistant's bluetooth integration, see validate.yml
 pytest tests/ -v
+node --test tests/card.test.js   # the dashboard card; needs Node.js, no packages
 ```
 
-All tests must pass before a release.
+All tests must pass before a release. With `pytest tests/ --cov` the run also fails when less than 95% of the integration's code is tested; GitHub checks this too.
 
 ### Coverage
 
@@ -107,12 +108,15 @@ All tests must pass before a release.
 | `tests/test_advert.py` | Decryption of the two broadcast halves against known test vectors; rejection of halves with the wrong length; building a complete grill state (mode, temperatures, timer, probes) from a pair of halves; looking up probe food/doneness presets. |
 | `tests/test_control.py` | The control logic, with the Bluetooth command replaced by a recorder: changes while idle only update the cook plan and send nothing; Start Cook sends the plan; explicit start values override the plan; the limits of each cook mode (temperature range and steps, Grill levels, Smoke's cold setting, cook time) and refusals outside them; a mode change moves temperature and time into the new range; Smoke always uses woodfire; Air Crisp and Broil are refused; Start is refused while cooking; a change while cooking keeps the other settings and the time left; woodfire of a running cook comes from the grill and cannot be changed; all cook phases count as cooking and `Done` as idle; Stop sends the stop command and is refused while idle. |
 | `tests/test_gatt_crypto.py` | Command message encoding, using a fake address: key derivation is deterministic; parsing of a Bluetooth address; reading the counter from the grill's connection message and rejecting foreign or short messages; the cook command carries the counter, mode, temperature, time and woodfire fields; probe targets (manual and preset) in the cook command, and all zeros without a probe target; the authentication message fields; random parts differ for every message. |
+| `tests/test_command_cycle.py` | The Bluetooth connection for one command, against a simulated grill that decrypts what it receives: the counter is echoed, start and stop arrive with the right values, and a clear error when the grill does not answer, no adapter can connect, the connection fails or times out. |
+| `tests/test_bluetooth.py` | Reading the two halves of a broadcast from raw advertisement data, in any order or one at a time, and ignoring other devices' data. |
+| `tests/card.test.js` | The dashboard card: what it shows in each state, quick presses sent as one command, changes sent one at a time, stop sent at once, hidden food presets, extra sensors with a name, target and hiding. |
 | `tests/test_integration.py` | The integration in a running Home Assistant with a simulated grill. Setup: discovery, other devices ignored, already configured, manual address, renaming keeps the Connect setting, all entities created, obsolete entities removed, removing and adding the integration again, unloading. Monitoring: every cook phase (Idle, Igniting, Preheating, Add food, Cooking, Turn food, Resting, Done, Lid or grill, Close lid), no cook time during a probe cook, lid, Grill HI target, number limits per mode, grill temperature in °F converted, probes with manual targets and presets (and an unknown preset), Off when the grill goes out of range. Probe controls: only available while the probe is plugged in, set during a cook, kept when the cook is changed, an idle probe target sent with Start Cook, the manual target range. Connect switch, the passive-scanning Repair issue, the diagnostics download. Control through the entities: the idle cook plan, changes during a cook, Start and Stop, refusals with an error message, Woodfire refused during a cook and unavailable for a cook started on the grill, a failing Bluetooth command. The `start_cook` action: plain, with `device_id`, invalid values, refused while cooking. |
 | `tests/test_blueprint_automations.py` | The notification blueprint as real automations on a simulated grill: grill online (with the grill's name and a link to its device page) after being offline but not after a restart, add food sent and cleared when the lid opens, turn food when the grill shows "flip" and cleared when the lid opens or the cook ends, food ready on "done" or per probe (one notification for a probe cook, not two) and cleared when the lid opens, every notification shows the grill's name and opens the device page, sent to every chosen phone (also when one of them fails), nothing for deselected notifications, no notification when you stop the cook yourself, no repeated notifications when the grill comes back in range, the grill temperature not mistaken for a probe, and the automation is related to the grill's device. |
 | `tests/test_blueprints.py` | The notification blueprint is the only one present, is a valid Home Assistant blueprint with every input it uses declared, and has all notifications on by default. |
 | `tests/test_diagnostics.py` | Diagnostics never contain the grill's Bluetooth address. |
 
-Not covered by automated tests: the real Bluetooth radio and range, whether the grill accepts a command, what the grill's display shows, installing through the Marketplace, how the dashboard card looks and behaves, and how a notification looks on a phone. The manual tests below cover these; the other manual tests repeat on a real grill what the automated tests already check.
+Not covered by automated tests: the real Bluetooth radio and range, whether the grill accepts a command, what the grill's display shows, installing through the Marketplace, how the dashboard card looks in a browser, and how a notification looks on a phone. The manual tests below cover these; the other manual tests repeat on a real grill what the automated tests already check.
 
 ## 3. Manual test cases
 
@@ -209,7 +213,7 @@ Each command from Home Assistant takes a few seconds (connect, send, disconnect)
   1. **Add Integration** → **Ninja Woodfire**.
   2. Enter the address in **Bluetooth address**, for example `AA:BB:CC:DD:EE:FF`, and submit.
   3. Re-enable Bluetooth / bring the grill in range.
-- Expected: A free-text address field is shown (it is only shown when no Bluetooth devices are discovered; otherwise the dropdown from DISC-3 is shown). The entry is created. Once the adapter receives the grill, Connected turns on and the sensors fill.
+- Expected: A free-text address field is shown (it is only shown when no Bluetooth devices are discovered; otherwise the dropdown from DISC-3 is shown). An entry that is not a Bluetooth address is refused with a message; small letters and dashes are accepted. The entry is created. Once the adapter receives the grill, Connected turns on and the sensors fill.
 - Note: the address is not validated. With a wrong address the entry is created but the grill is never seen (State `Off`), and commands fail with an error that the address is not a MAC address or that the grill is out of range. Record what you see.
 
 **DISC-5 — Second grill**
@@ -333,7 +337,7 @@ Each command from Home Assistant takes a few seconds (connect, send, disconnect)
 
 - Preconditions: A cook is running with known values on all sensors.
 - Steps: Switch the grill off (or move it out of range) and wait about 30 seconds.
-- Expected: State shows `Off` and Connected is off. Note what Grill Temperature, Time Remaining and the probe entities show: these sensors are not cleared and keep the last received values until the grill is seen again. Record this so it can be compared between releases.
+- Expected: State shows `Off` and Connected is off. Unplugged or out of range: Grill Temperature, Time Remaining, Lid and the probe entities are *unavailable*, and the log has one line saying the grill is gone (and one when it is back). Switched off but still plugged in: they keep showing what the grill reports.
 
 ### 3.4 Connect switch (CONN)
 
@@ -341,7 +345,7 @@ Each command from Home Assistant takes a few seconds (connect, send, disconnect)
 
 - Preconditions: Grill on and in range; Connect is on.
 - Steps: Turn Connect off.
-- Expected: Within a few seconds Connected is off and State shows `Off`. Cook Mode, Grill Level, Cook Temperature, Cook Time, Woodfire, the probe presets and targets, Start Cook and Stop Cook become *unavailable*. The grill itself is not affected (a running cook continues). The other sensors keep their last value.
+- Expected: Within a few seconds Connected is off and State shows `Off`. Cook Mode, Grill Level, Cook Temperature, Cook Time, Woodfire, the probe presets and targets, Start Cook and Stop Cook become *unavailable*. The grill itself is not affected (a running cook continues). The other sensors become *unavailable* too.
 
 **CONN-2 — Turn tracking on**
 
@@ -824,7 +828,7 @@ Report header: integration version ____ · Home Assistant version ____ · instal
 
 | ID | Test | Result (Pass/Fail/Skipped) | Notes |
 |---|---|---|---|
-| Automated | `pytest tests/ -v` | | |
+| Automated | `pytest tests/ -v` and `node --test tests/card.test.js` | | |
 | INST-1 | Install via Marketplace | | |
 | INST-2 | Install via HACS | | |
 | INST-3 | HACS moves to Marketplace | | |

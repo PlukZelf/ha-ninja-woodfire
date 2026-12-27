@@ -98,11 +98,6 @@ class NinjaWoodfireControl:
     # ------------------------------------------------------------------ state
 
     @property
-    def available(self) -> bool:
-        """The grill is on and in range (recent broadcasts)."""
-        return self._coordinator.is_recently_seen
-
-    @property
     def is_cooking(self) -> bool:
         state = self._coordinator.data
         return bool(

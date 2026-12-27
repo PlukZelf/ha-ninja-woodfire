@@ -6,8 +6,9 @@ and recording the Bluetooth commands instead of sending them.
 
 from __future__ import annotations
 
+from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 import voluptuous as vol
@@ -18,6 +19,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.ninja_woodfire.const import DOMAIN, STOP_MODE
@@ -159,6 +161,39 @@ async def test_manual_address_entry(hass: HomeAssistant) -> None:
             )
     assert result["type"] == "create_entry"
     assert result["title"] == "Backyard grill"
+
+
+@pytest.mark.parametrize("typed", ["aa:bb:cc:dd:ee:ff", " AA-BB-CC-DD-EE-FF "])
+async def test_manual_address_is_checked(hass: HomeAssistant, typed: str) -> None:
+    with patch("custom_components.ninja_woodfire.config_flow.async_discovered_service_info", return_value=[]):
+        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+        for wrong in ("", "NCEU", "AA:BB:CC:DD:EE", "AA:BB:CC:DD:EE:FG"):
+            result = await hass.config_entries.flow.async_configure(result["flow_id"], {"address": wrong})
+            assert result["type"] == "form" and result["errors"] == {"address": "invalid_address"}
+        with patch("custom_components.ninja_woodfire.async_setup_entry", return_value=True):
+            result = await hass.config_entries.flow.async_configure(result["flow_id"], {"address": typed})
+    assert result["type"] == "create_entry"
+    assert result["data"]["address"] == ADDRESS and result["result"].unique_id == ADDRESS
+
+
+async def test_pick_a_discovered_device(hass: HomeAssistant) -> None:
+    grill = discovery()
+    grill.manufacturer_data = {0x0C4F: b""}
+    lamp = SimpleNamespace(address="11:22:33:44:55:66", name="Lamp", manufacturer_data={0x004C: b""})
+    plain = SimpleNamespace(address="11:22:33:44:55:77", name="Plain", manufacturer_data={})
+    with patch("custom_components.ninja_woodfire.config_flow.async_discovered_service_info", return_value=[grill, lamp, plain]):
+        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+        with patch("custom_components.ninja_woodfire.async_setup_entry", return_value=True):
+            result = await hass.config_entries.flow.async_configure(result["flow_id"], {"address": ADDRESS})
+    assert result["type"] == "create_entry" and result["result"].unique_id == ADDRESS
+
+
+async def test_same_grill_cannot_be_added_twice(hass: HomeAssistant) -> None:
+    MockConfigEntry(domain=DOMAIN, unique_id=ADDRESS, data={"address": ADDRESS}).add_to_hass(hass)
+    with patch("custom_components.ninja_woodfire.config_flow.async_discovered_service_info", return_value=[]):
+        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"address": ADDRESS.lower()})
+    assert result["type"] == "abort" and result["reason"] == "already_configured"
 
 
 async def test_rename_keeps_connect_setting(hass: HomeAssistant, mock_commands) -> None:
@@ -418,13 +453,139 @@ async def test_manual_probe_target_range(hass: HomeAssistant, mock_commands) -> 
         await call(hass, "number", "set_value", eid(hass, "number", "probe1_target_temp"), value=120)
 
 
+async def out_of_range(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    """No broadcasts for a long time."""
+    entry.runtime_data._last_seen_monotonic -= 1000
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+
+
+READINGS = [
+    ("sensor", "oven_current_temp"), ("sensor", "time_left"), ("sensor", "preheat_progress"),
+    ("sensor", "probe1_temp"), ("binary_sensor", "lid_open"), ("binary_sensor", "probe1_plugged"),
+]
+
+
+async def test_no_old_values_when_the_grill_is_gone(hass: HomeAssistant, mock_commands, caplog) -> None:
+    caplog.set_level("INFO")
+    probe = GrillBroadcast(**{**COOKING.__dict__, "probe1": {"plugged": True}, "probe1_temp": 41})
+    entry = await setup_grill(hass)
+    # Nothing received yet.
+    assert all(state(hass, *r) == STATE_UNAVAILABLE for r in READINGS)
+    assert "is gone" not in caplog.text
+
+    await broadcast(hass, entry, probe)
+    assert not any(state(hass, *r) == STATE_UNAVAILABLE for r in READINGS)
+    for _ in range(2):  # logged once
+        await out_of_range(hass, entry)
+    assert all(state(hass, *r) == STATE_UNAVAILABLE for r in READINGS)
+    assert state(hass, "switch", "connect_enabled") == STATE_ON
+    assert caplog.text.count("Ninja Woodfire is gone") == 1
+
+    await broadcast(hass, entry, probe)
+    assert state(hass, "sensor", "probe1_temp") == "41"
+    assert caplog.text.count("Ninja Woodfire is back") == 1
+
+    # Switched off but plugged in: it still broadcasts, so its values are real.
+    await broadcast(hass, entry, GrillBroadcast(power=3))
+    assert state(hass, "sensor", "state") == "Off"
+    assert state(hass, "binary_sensor", "lid_open") == STATE_OFF
+
+
+async def test_reconnect_with_the_blueprint(hass: HomeAssistant, mock_commands, freezer) -> None:
+    """A grill that drops out and comes back does not repeat "food ready"."""
+    from .test_blueprint_automations import INPUTS, _phone, automation
+
+    entry = await setup_grill(hass)
+    grill = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, ADDRESS)}).id
+    ready: list[str] = []
+
+    def on_sent(event) -> None:
+        if event.data["msg"] != "clear_notification" and "food_ready" in event.data["tag"]:
+            ready.append(event.data["tag"])
+
+    hass.bus.async_listen("fired", on_sent)
+    at_target = GrillBroadcast(
+        mode=5, phase=5, probe_cook=True, target_c=180, probe1_temp=61,
+        probe1={"plugged": True, "active": True, "target": 60},
+    )
+    await broadcast(hass, entry, GrillBroadcast(**{**at_target.__dict__, "probe1_temp": 50}))
+    with patch.dict(INPUTS, {"grill": grill, "notify_device": _phone(hass, "Pixel 7a")}):
+        config = automation("all")
+    assert await async_setup_component(hass, "automation", {"automation": [config]})
+    await hass.async_block_till_done()
+
+    freezer.tick(60)
+    await broadcast(hass, entry, at_target)
+    assert len(ready) == 1
+    freezer.tick(180)
+    await out_of_range(hass, entry)
+    assert state(hass, "sensor", "probe1_temp") == STATE_UNAVAILABLE
+    freezer.tick(180)
+    await broadcast(hass, entry, at_target)
+    assert state(hass, "sensor", "probe1_temp") == "61"
+    assert len(ready) == 1
+
+
+async def test_halves_that_arrive_apart(hass: HomeAssistant, mock_commands, freezer) -> None:
+    entry = await setup_grill(hass)
+    coordinator = entry.runtime_data
+    half1, half2 = COOKING.halves()
+    for first, second in ((half1, half2), (half2, half1)):
+        await out_of_range(hass, entry)
+        assert state(hass, "sensor", "state") == "Off"
+        coordinator._on_single_half(first)
+        coordinator._on_single_half(second)
+        await hass.async_block_till_done()
+        assert state(hass, "sensor", "state") == "Cooking"
+
+    # Too far apart, or not a half at all: not used.
+    await out_of_range(hass, entry)
+    coordinator._on_single_half(half1)
+    freezer.tick(6)
+    coordinator._on_single_half(half2)
+    coordinator._on_single_half(b"short")
+    coordinator._on_halves(b"short", half2)
+    await hass.async_block_till_done()
+    assert state(hass, "sensor", "state") == "Off"
+
+    # Ignored while Connect is off.
+    coordinator.async_set_connect_enabled(False)
+    coordinator.async_set_connect_enabled(False)
+    coordinator._on_single_half(half1)
+    assert not coordinator._half_buffer
+
+
+async def test_card_is_served(hass: HomeAssistant, mock_commands) -> None:
+    from custom_components.ninja_woodfire import frontend
+
+    hass.config.components.add("frontend")
+    hass.http = SimpleNamespace(async_register_static_paths=AsyncMock())
+    with patch("homeassistant.components.frontend.add_extra_js_url") as add_js:
+        await frontend.async_setup_frontend(hass)
+    paths = {p.url_path: p.path for p in hass.http.async_register_static_paths.await_args.args[0]}
+    assert Path(paths["/ninja_woodfire/ninja-woodfire-card.js"]).is_file()
+    assert Path(paths["/ninja_woodfire/brand"], "icon@2x.png").is_file()
+    assert add_js.call_args.args[1].startswith("/ninja_woodfire/ninja-woodfire-card.js?v=")
+
+    connection = MagicMock()
+    frontend.ws_grills(hass, connection, {"id": 7, "type": WS_GRILLS})
+    connection.send_result.assert_called_once_with(7, [])
+
+
+async def test_probe_selects_off_manual_and_preset(hass: HomeAssistant, mock_commands) -> None:
+    entry = await setup_grill(hass)
+    await broadcast(hass, entry, GrillBroadcast(probe1={"plugged": True}))
+    select = eid(hass, "select", "probe1_preset")
+    for option in ("Beef Medium (53 °C)", "Manual", "Off"):
+        await call(hass, "select", "select_option", select, option=option)
+        assert hass.states.get(select).state == option
+
+
 async def test_grill_out_of_range_shows_off(hass: HomeAssistant, mock_commands) -> None:
     entry = await setup_grill(hass)
     await broadcast(hass, entry, COOKING)
-    coordinator = entry.runtime_data
-    coordinator._last_seen_monotonic -= 1000
-    await coordinator.async_refresh()
-    await hass.async_block_till_done()
+    await out_of_range(hass, entry)
     assert state(hass, "sensor", "state") == "Off"
     assert state(hass, "binary_sensor", "connected") == STATE_OFF
     assert state(hass, "button", "start_cook") == STATE_UNAVAILABLE

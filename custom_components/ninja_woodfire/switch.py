@@ -6,12 +6,15 @@ from homeassistant.components.switch import SwitchEntity
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from . import NinjaWoodfireConfigEntry
-from .const import CONF_CONNECT_ENABLED, DOMAIN
+from .const import CONF_CONNECT_ENABLED
 from .coordinator import NinjaWoodfireCoordinator
-from .entity import NinjaControlEntity
+from .entity import NinjaControlEntity, NinjaEntity
+
+
+# The grill takes one command at a time.
+PARALLEL_UPDATES = 1
 
 
 async def async_setup_entry(
@@ -28,13 +31,9 @@ async def async_setup_entry(
     )
 
 
-class NinjaConnectSwitch(
-    CoordinatorEntity[NinjaWoodfireCoordinator],
-    SwitchEntity,
-):
+class NinjaConnectSwitch(NinjaEntity, SwitchEntity):
     """Enable or disable connect attempts for this grill."""
 
-    _attr_has_entity_name = True
     _attr_name = "Connect"
     _attr_icon = "mdi:bluetooth-connect"
     _attr_entity_category = EntityCategory.CONFIG
@@ -44,15 +43,13 @@ class NinjaConnectSwitch(
         coordinator: NinjaWoodfireCoordinator,
         entry: NinjaWoodfireConfigEntry,
     ) -> None:
-        super().__init__(coordinator)
+        super().__init__(coordinator, "connect_enabled")
         self._entry = entry
-        self._attr_unique_id = f"{coordinator.address}_connect_enabled"
-        self._attr_device_info = {
-            "identifiers": {(DOMAIN, coordinator.address)},
-            "name": coordinator.device_name,
-            "manufacturer": "Ninja",
-            "model": "Woodfire Pro",
-        }
+
+    @property
+    def available(self) -> bool:
+        # Also usable without a grill in range: it starts and stops listening.
+        return True
 
     @property
     def is_on(self) -> bool:

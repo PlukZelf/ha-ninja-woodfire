@@ -280,3 +280,36 @@ def test_stop_refused_when_idle():
     with pytest.raises(ControlNotReady):
         run(control.async_stop_cook())
     assert cycle.await_count == 0
+
+
+# --------------------------------------------------------------- refusals
+
+
+def test_probe_target_is_checked():
+    from custom_components.ninja_woodfire.gatt_crypto import ProbeCommand
+
+    control, cycle = _make()
+    for index, target in (
+        (3, ProbeCommand(target_c=60)),
+        (1, ProbeCommand(preset=True, food=99)),
+        (1, ProbeCommand(preset=True, food=1, doneness=99)),
+        (1, ProbeCommand(target_c=39)),
+        (1, ProbeCommand(target_c=100)),
+    ):
+        with pytest.raises(ControlNotReady):
+            run(control.async_set_probe(index, target))
+    # During a cook the probe has to be plugged in.
+    control, cycle = _make(5, 180, 1800)
+    with pytest.raises(ControlNotReady, match="not plugged in"):
+        run(control.async_set_probe(1, ProbeCommand(target_c=60)))
+    assert not _sent(cycle)
+
+
+def test_other_refusals():
+    control, cycle = _make(5, 180, 1800)
+    with pytest.raises(ControlNotReady, match="preheating"):
+        run(control.async_skip_preheat())
+    control, cycle = _make()
+    with pytest.raises(ControlNotReady, match="Unknown cook mode"):
+        run(control.async_start_cook(mode=3))
+    assert not _sent(cycle)
