@@ -7,11 +7,23 @@
         "data": {
           "address": "Bluetooth-adres",
           "name": "Naam"
+        },
+        "data_description": {
+          "address": "Kies een grill uit de lijst of typ een Bluetooth-adres, bijvoorbeeld AA:BB:CC:DD:EE:FF.",
+          "name": "De naam van de grill in Home Assistant. Handig als je er meer dan één hebt."
         }
       },
       "bluetooth_confirm": {
         "title": "Ninja Woodfire gevonden",
         "description": "Wil je **{name}** ({address}) toevoegen aan Home Assistant?\n\nBevestig alleen als dit jouw apparaat is."
+      },
+      "not_found": {
+        "title": "Geen signaal van dit adres",
+        "description": "Home Assistant ontvangt niets van {address}. Misschien zit de stekker van de grill er niet in, is hij buiten bereik of klopt het adres niet.\n\nToch toevoegen? Het gaat werken zodra de grill wordt ontvangen."
+      },
+      "not_recognized": {
+        "title": "Niet herkend als Ninja Woodfire",
+        "description": "Het apparaat met adres {address} lijkt geen Ninja Woodfire te zijn. Misschien is het een ander apparaat, of een model dat deze integratie niet kent.\n\nToch toevoegen? Misschien werkt het niet."
       }
     },
     "error": {
@@ -29,6 +41,9 @@
         "description": "Apparaat: {address}\n\nJe kunt dit apparaat een andere naam geven. Om het te verwijderen, gebruik je de apparaatpagina in Home Assistant.",
         "data": {
           "name": "Naam"
+        },
+        "data_description": {
+          "name": "De naam van de grill in Home Assistant. Handig als je er meer dan één hebt."
         }
       }
     }

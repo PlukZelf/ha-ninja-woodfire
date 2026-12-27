@@ -148,51 +148,85 @@ async def test_discovery_of_configured_grill_aborts(hass: HomeAssistant) -> None
     assert result["type"] == "abort" and result["reason"] == "already_configured"
 
 
-async def test_manual_address_entry(hass: HomeAssistant) -> None:
-    with patch(
+def in_range(*devices):
+    """Patch the Bluetooth devices Home Assistant sees during setup."""
+    return patch(
         "custom_components.ninja_woodfire.config_flow.async_discovered_service_info",
-        return_value=[],
-    ):
-        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
-        assert result["type"] == "form" and result["step_id"] == "user"
-        with patch("custom_components.ninja_woodfire.async_setup_entry", return_value=True):
-            result = await hass.config_entries.flow.async_configure(
-                result["flow_id"], {"address": ADDRESS, "name": "Backyard grill"}
-            )
-    assert result["type"] == "create_entry"
-    assert result["title"] == "Backyard grill"
+        return_value=list(devices),
+    )
 
 
-@pytest.mark.parametrize("typed", ["aa:bb:cc:dd:ee:ff", " AA-BB-CC-DD-EE-FF "])
-async def test_manual_address_is_checked(hass: HomeAssistant, typed: str) -> None:
-    with patch("custom_components.ninja_woodfire.config_flow.async_discovered_service_info", return_value=[]):
+async def start_setup(hass: HomeAssistant, *devices) -> dict:
+    with in_range(*devices):
         result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
-        for wrong in ("", "NCEU", "AA:BB:CC:DD:EE", "AA:BB:CC:DD:EE:FG"):
-            result = await hass.config_entries.flow.async_configure(result["flow_id"], {"address": wrong})
-            assert result["type"] == "form" and result["errors"] == {"address": "invalid_address"}
-        with patch("custom_components.ninja_woodfire.async_setup_entry", return_value=True):
-            result = await hass.config_entries.flow.async_configure(result["flow_id"], {"address": typed})
-    assert result["type"] == "create_entry"
+    assert result["type"] == "form" and result["step_id"] == "user"
+    return result
+
+
+async def submit(hass: HomeAssistant, result: dict, address: str, *devices, **extra) -> dict:
+    with in_range(*devices), patch("custom_components.ninja_woodfire.async_setup_entry", return_value=True):
+        return await hass.config_entries.flow.async_configure(result["flow_id"], {"address": address, **extra})
+
+
+LAMP = SimpleNamespace(address="11:22:33:44:55:66", name="Lamp", manufacturer_data={0x004C: b""})
+
+
+@pytest.mark.parametrize("typed", [ADDRESS, ADDRESS.lower(), f" {ADDRESS.replace(':', '-')} "])
+async def test_manual_address_entry(hass: HomeAssistant, typed: str) -> None:
+    """The grill was not seen yet when the form opened."""
+    result = await start_setup(hass, LAMP)
+    result = await submit(hass, result, typed, LAMP, discovery(), name="Backyard grill")
+    assert result["type"] == "create_entry" and result["title"] == "Backyard grill"
     assert result["data"]["address"] == ADDRESS and result["result"].unique_id == ADDRESS
 
 
-async def test_pick_a_discovered_device(hass: HomeAssistant) -> None:
-    grill = discovery()
-    grill.manufacturer_data = {0x0C4F: b""}
-    lamp = SimpleNamespace(address="11:22:33:44:55:66", name="Lamp", manufacturer_data={0x004C: b""})
-    plain = SimpleNamespace(address="11:22:33:44:55:77", name="Plain", manufacturer_data={})
-    with patch("custom_components.ninja_woodfire.config_flow.async_discovered_service_info", return_value=[grill, lamp, plain]):
-        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
-        with patch("custom_components.ninja_woodfire.async_setup_entry", return_value=True):
-            result = await hass.config_entries.flow.async_configure(result["flow_id"], {"address": ADDRESS})
+async def test_manual_address_format_is_checked(hass: HomeAssistant) -> None:
+    result = await start_setup(hass)
+    for wrong in ("", "NCEU", "AA:BB:CC:DD:EE", "AA:BB:CC:DD:EE:FG"):
+        result = await submit(hass, result, wrong)
+        assert result["type"] == "form" and result["errors"] == {"address": "invalid_address"}
+    result = await submit(hass, result, ADDRESS, discovery())
     assert result["type"] == "create_entry" and result["result"].unique_id == ADDRESS
+
+
+@pytest.mark.parametrize(
+    ("address", "warning"), [("11:22:33:44:55:99", "not_found"), (LAMP.address, "not_recognized")]
+)
+@pytest.mark.parametrize("others", [(), (discovery(),)])
+async def test_any_address_can_be_added_after_a_warning(
+    hass: HomeAssistant, address: str, warning: str, others: tuple
+) -> None:
+    """Also when the form shows a list of grills."""
+    result = await start_setup(hass, LAMP, *others)
+    result = await submit(hass, result, address, LAMP, *others, name="Other model")
+    assert result["type"] == "form" and result["step_id"] == warning
+    assert result["description_placeholders"] == {"address": address}
+    assert hass.config_entries.async_entries(DOMAIN) == []
+    with patch("custom_components.ninja_woodfire.async_setup_entry", return_value=True):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["type"] == "create_entry" and result["title"] == "Other model"
+    assert result["result"].unique_id == address
+
+
+async def test_list_shows_only_new_grills(hass: HomeAssistant) -> None:
+    second = SimpleNamespace(address="11:22:33:44:55:77", name="Grill 2", manufacturer_data={0x0C4F: b""})
+    added = SimpleNamespace(address="11:22:33:44:55:88", name="NCEU112233445588", manufacturer_data={})
+    MockConfigEntry(domain=DOMAIN, unique_id=added.address, data={"address": added.address}).add_to_hass(hass)
+    devices = (discovery(), second, added, LAMP)
+    result = await start_setup(hass, *devices)
+    options = result["data_schema"].schema["address"].config["options"]
+    assert {option["value"]: option["label"] for option in options} == {
+        ADDRESS: f"NCEUaabbccddeeff ({ADDRESS})",
+        second.address: f"Grill 2 ({second.address})",
+    }
+    result = await submit(hass, result, second.address, *devices)
+    assert result["type"] == "create_entry" and result["result"].unique_id == second.address
 
 
 async def test_same_grill_cannot_be_added_twice(hass: HomeAssistant) -> None:
     MockConfigEntry(domain=DOMAIN, unique_id=ADDRESS, data={"address": ADDRESS}).add_to_hass(hass)
-    with patch("custom_components.ninja_woodfire.config_flow.async_discovered_service_info", return_value=[]):
-        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"address": ADDRESS.lower()})
+    result = await start_setup(hass)
+    result = await submit(hass, result, ADDRESS.lower())
     assert result["type"] == "abort" and result["reason"] == "already_configured"
 
 

@@ -2,11 +2,12 @@
 
 Supports:
 - Automatic discovery via HA Bluetooth integration (preferred).
-- Manual entry of a Bluetooth address as fallback.
+- Manual entry of any Bluetooth address.
 - Options flow: rename the grill after initial setup.
 
 Security:
-- Only devices with the Ninja service UUID and NCEU name pattern are shown.
+- Only devices that broadcast as a Ninja grill are listed. Any other address
+  can be typed, and is added only after a warning.
 - User must explicitly confirm the device before it is stored.
 - No automatic pairing with unknown devices.
 """
@@ -26,8 +27,20 @@ from homeassistant.components.bluetooth import (
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_NAME
 from homeassistant.core import callback
+from homeassistant.helpers.selector import (
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+)
 
-from .const import BLE_NAME_PREFIX, CONF_ADDRESS, DOMAIN, NINJA_SERVICE_UUID
+from .const import (
+    BLE_NAME_PREFIX,
+    COMPANY_ID,
+    CONF_ADDRESS,
+    DOMAIN,
+    NINJA_SERVICE_UUID,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -48,24 +61,15 @@ def _is_ninja_device(info: BluetoothServiceInfoBleak) -> bool:
     return has_service and has_name
 
 
-def _get_manufacturer_name(info: BluetoothServiceInfoBleak) -> str | None:
-    """Extract manufacturer name from device advertisement."""
-    if not info.manufacturer_data:
-        return None
+def _looks_like_grill(info: BluetoothServiceInfoBleak) -> bool:
+    """Return True for a broadcast of a Ninja grill, by name or company id.
 
-    # Mapping of common manufacturer IDs
-    manufacturer_map = {
-        0x004c: "Apple",
-        0x004d: "Microsoft",
-        0x005d: "Broadcom",
-        0x006b: "SharkNinja",
-        0x0075: "Sennheiser",
-        0x0059: "Google",
-        0x00e0: "Google",
-    }
-
-    mfg_id = next(iter(info.manufacturer_data))
-    return manufacturer_map.get(mfg_id, f"Mfg: {mfg_id:#06x}")
+    Wider than _is_ninja_device: one broadcast does not always hold both the
+    name and the service UUID.
+    """
+    return (info.name or "").startswith(BLE_NAME_PREFIX) or COMPANY_ID in (
+        info.manufacturer_data or {}
+    )
 
 
 class NinjaWoodfireConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -116,38 +120,50 @@ class NinjaWoodfireConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Manual address entry or device selection from discovered devices."""
+        """Pick a grill in range, or type any address."""
         errors: dict[str, str] = {}
 
-        # Show all discovered Bluetooth devices, not just strictly filtered ones
-        discovered: dict[str, str] = {}
-        for info in async_discovered_service_info(self.hass):
-            if info.name and info.address:
-                mfg = _get_manufacturer_name(info)
-                if mfg:
-                    label = f"{info.name} ({mfg}) {info.address}"
-                else:
-                    label = f"{info.name} ({info.address})"
-                discovered[info.address] = label
+        # Monitoring only listens, so adapters that cannot connect count too.
+        seen = {
+            info.address: info
+            for info in async_discovered_service_info(self.hass, connectable=False)
+        }
+        configured = self._async_current_ids()
+        discovered = {
+            address: f"{info.name} ({address})"
+            for address, info in seen.items()
+            if _looks_like_grill(info) and address not in configured
+        }
 
         if user_input is not None:
-            address = user_input[CONF_ADDRESS].strip()
-            name = user_input.get(CONF_NAME, "Ninja Woodfire")
-            if address not in discovered:
-                # Typed by hand: write it the way Home Assistant does.
-                address = address.upper().replace("-", ":")
-                if not _ADDRESS.fullmatch(address):
-                    errors[CONF_ADDRESS] = "invalid_address"
-
-            if not errors:
-                await self.async_set_unique_id(address)
+            # A typed address: write it the way Home Assistant does.
+            address = user_input[CONF_ADDRESS].strip().upper().replace("-", ":")
+            if not _ADDRESS.fullmatch(address):
+                errors[CONF_ADDRESS] = "invalid_address"
+            else:
+                await self.async_set_unique_id(address, raise_on_progress=False)
                 self._abort_if_unique_id_configured()
-                return self._create_entry(address=address, name=name)
+                self._discovered_address = address
+                self._discovered_name = user_input[CONF_NAME]
+                if address not in seen:
+                    return await self.async_step_not_found()
+                if not _looks_like_grill(seen[address]):
+                    return await self.async_step_not_recognized()
+                return self._create_entry(address=address, name=user_input[CONF_NAME])
 
         if discovered:
             schema = vol.Schema(
                 {
-                    vol.Required(CONF_ADDRESS): vol.In(discovered),
+                    vol.Required(CONF_ADDRESS): SelectSelector(
+                        SelectSelectorConfig(
+                            options=[
+                                SelectOptionDict(value=address, label=label)
+                                for address, label in discovered.items()
+                            ],
+                            custom_value=True,
+                            mode=SelectSelectorMode.DROPDOWN,
+                        )
+                    ),
                     vol.Optional(CONF_NAME, default="Ninja Woodfire"): str,
                 }
             )
@@ -158,6 +174,31 @@ class NinjaWoodfireConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="user",
             data_schema=self.add_suggested_values_to_schema(schema, user_input),
             errors=errors,
+        )
+
+    async def async_step_not_found(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Warn that nothing is received from the typed address."""
+        return self._add_anyway("not_found", user_input)
+
+    async def async_step_not_recognized(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Warn that the typed address is not known to be a Ninja grill."""
+        return self._add_anyway("not_recognized", user_input)
+
+    def _add_anyway(
+        self, step_id: str, user_input: dict[str, Any] | None
+    ) -> ConfigFlowResult:
+        assert self._discovered_address and self._discovered_name is not None
+        if user_input is not None:
+            return self._create_entry(
+                address=self._discovered_address, name=self._discovered_name
+            )
+        return self.async_show_form(
+            step_id=step_id,
+            description_placeholders={"address": self._discovered_address},
         )
 
     def _create_entry(self, address: str, name: str) -> ConfigFlowResult:

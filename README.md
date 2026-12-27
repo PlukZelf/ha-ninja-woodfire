@@ -5,7 +5,7 @@
 
 <img src="custom_components/ninja_woodfire/brand/icon@2x.png" alt="Ninja Woodfire icon" width="88" align="left" hspace="16" />
 
-A local Home Assistant integration for the Ninja Woodfire outdoor grill. Monitor the grill and start, stop and adjust cooks from Home Assistant, entirely over Bluetooth Low Energy: no cloud, no Ninja account, and the grill never needs an internet connection.
+A local Home Assistant integration for the [Ninja](https://www.ninjakitchen.com) Woodfire outdoor grill. Monitor the grill and start, stop and adjust cooks from Home Assistant, entirely over Bluetooth Low Energy: no cloud, no Ninja account, and the grill never needs an internet connection.
 
 <br clear="left" />
 
@@ -61,7 +61,7 @@ Then restart Home Assistant.
 
 1. Power on the grill and keep it within Bluetooth range.
 2. **Settings → Devices & Services → Add Integration**, search for **Ninja Woodfire**.
-3. The grill is usually discovered over Bluetooth automatically. If not, pick it from the list of Bluetooth devices (its name starts with `NCEU`). When Home Assistant sees no Bluetooth devices at all, you can enter the grill's Bluetooth address instead (for example `AA:BB:CC:DD:EE:FF`).
+3. The grill is usually discovered over Bluetooth automatically. If not, pick it from the list, which shows the Ninja grills that are in range and not added yet, or type its Bluetooth address (for example `AA:BB:CC:DD:EE:FF`). Any address can be added; you get a warning when Home Assistant receives nothing from it or does not recognize it as a Ninja grill.
 
 No pairing is needed.
 

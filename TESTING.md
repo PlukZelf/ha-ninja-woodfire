@@ -204,17 +204,17 @@ Each command from Home Assistant takes a few seconds (connect, send, disconnect)
 - Steps:
   1. **Settings → Devices & Services → Add Integration** → **Ninja Woodfire**.
   2. In **Bluetooth address**, pick the grill from the dropdown (its name starts with `NCEU`), optionally change **Name**, and submit.
-- Expected: The dropdown lists all Bluetooth devices Home Assistant currently sees, not only grills. Choosing the grill creates the entry with the name entered (default "Ninja Woodfire"). Entities work as in DISC-1.
+- Expected: The dropdown lists only Ninja grills that are in range and not added yet, no other Bluetooth devices. Both fields have an explanation. Choosing the grill creates the entry with the name entered (default "Ninja Woodfire"). Entities work as in DISC-1.
 
 **DISC-4 — Manual address entry**
 
-- Preconditions: Integration not set up; Home Assistant currently sees **no** Bluetooth devices at all (for example a test instance without an adapter, or with Bluetooth temporarily disabled).
+- Preconditions: Integration not set up. Do steps 1–4 once with the grill in range (type in the dropdown) and once with it unplugged (a plain text field).
 - Steps:
-  1. **Add Integration** → **Ninja Woodfire**.
-  2. Enter the address in **Bluetooth address**, for example `AA:BB:CC:DD:EE:FF`, and submit.
-  3. Re-enable Bluetooth / bring the grill in range.
-- Expected: A free-text address field is shown (it is only shown when no Bluetooth devices are discovered; otherwise the dropdown from DISC-3 is shown). An entry that is not a Bluetooth address is refused with a message; small letters and dashes are accepted. The entry is created. Once the adapter receives the grill, Connected turns on and the sensors fill.
-- Note: the address is not validated. With a wrong address the entry is created but the grill is never seen (State `Off`), and commands fail with an error that the address is not a MAC address or that the grill is out of range. Record what you see.
+  1. **Add Integration** → **Ninja Woodfire**. Submit something that is not an address, for example `NCEU`.
+  2. Submit the address of another Bluetooth device in range, and close the warning without confirming.
+  3. Start again and submit an address that does not exist, and close the warning without confirming.
+  4. Submit the grill's address.
+- Expected: Step 1 shows a message and the form stays open. Step 2 warns "Not recognized as a Ninja Woodfire", step 3 "No signal from this address"; nothing is added until you confirm. Step 4 adds the grill, with the no-signal warning first when it is unplugged; once it is received, Connected turns on and the sensors fill. Small letters and dashes in the address are accepted.
 
 **DISC-5 — Second grill**
 

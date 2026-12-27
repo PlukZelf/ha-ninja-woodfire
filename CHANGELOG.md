@@ -19,7 +19,10 @@ The format is based on Keep a Changelog, and this project follows semantic versi
 - Sensors are unavailable when the grill is unplugged or out of range. They kept
   showing the last value, such as an old temperature, as if it were current.
 - The log says once when the grill is gone and when it is back.
-- A Bluetooth address typed by hand is checked during setup.
+- Setup lists only Ninja grills that are not added yet, instead of every
+  Bluetooth device, and explains each field.
+- Setup always accepts a Bluetooth address typed by hand, with a warning when
+  nothing is received from it or it is not recognized as a Ninja grill.
 
 ## 0.10.0
 

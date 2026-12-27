@@ -7,11 +7,23 @@
         "data": {
           "address": "Bluetooth address",
           "name": "Name"
+        },
+        "data_description": {
+          "address": "Pick a grill from the list or type a Bluetooth address, for example AA:BB:CC:DD:EE:FF.",
+          "name": "The name of the grill in Home Assistant. Handy when you have more than one."
         }
       },
       "bluetooth_confirm": {
         "title": "Ninja Woodfire found",
         "description": "Do you want to add **{name}** ({address}) to Home Assistant?\n\nOnly confirm if this is your device."
+      },
+      "not_found": {
+        "title": "No signal from this address",
+        "description": "Home Assistant receives nothing from {address}. The grill may be unplugged or out of range, or the address may be wrong.\n\nAdd it anyway? It starts working once the grill is received."
+      },
+      "not_recognized": {
+        "title": "Not recognized as a Ninja Woodfire",
+        "description": "The device with address {address} does not look like a Ninja Woodfire. It may be another device, or a model this integration does not know.\n\nAdd it anyway? It may not work."
       }
     },
     "error": {
@@ -29,6 +41,9 @@
         "description": "Device: {address}\n\nYou can rename this device. To remove it, use the device page in Home Assistant.",
         "data": {
           "name": "Name"
+        },
+        "data_description": {
+          "name": "The name of the grill in Home Assistant. Handy when you have more than one."
         }
       }
     }
