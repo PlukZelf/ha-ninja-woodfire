@@ -33,3 +33,9 @@ def test_setup_form_is_explained() -> None:
     step = STRINGS["config"]["step"]["user"]
     assert step["data"].keys() == step["data_description"].keys() == {"address", "add_anyway", "name"}
     assert STRINGS["config"]["error"].keys() == {"invalid_address", "not_found", "not_recognized"}
+
+
+def test_options_form_is_explained() -> None:
+    step = STRINGS["options"]["step"]["init"]
+    assert step["data"].keys() == {"name", "dashboard", "use_anyway"} == step["data_description"].keys()
+    assert STRINGS["options"]["error"].keys() == {"invalid_dashboard", "unknown_dashboard"}

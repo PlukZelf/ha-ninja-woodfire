@@ -37,16 +37,19 @@
         "description": "Device: {address}\n\nYou can rename this device. To remove it, use the device page in Home Assistant.",
         "data": {
           "name": "Name",
-          "dashboard": "Dashboard with the card"
+          "dashboard": "Dashboard with the card",
+          "use_anyway": "Use anyway"
         },
         "data_description": {
           "name": "The name of the grill in Home Assistant. Handy when you have more than one.",
-          "dashboard": "Optional. The page with the grill's card, for example /lovelace/grill. The device page then gets a Visit link to it."
+          "dashboard": "Optional. Pick the page with the grill's card. The device page then gets a Visit link to it.",
+          "use_anyway": "Only if you are sure the page is correct."
         }
       }
     },
     "error": {
-      "invalid_dashboard": "This is not a page in Home Assistant. It looks like /lovelace/grill."
+      "invalid_dashboard": "This is not a page in Home Assistant. It looks like /lovelace/grill.",
+      "unknown_dashboard": "This page was not found. Pick one from the list, or tick Use anyway."
     }
   },
   "issues": {

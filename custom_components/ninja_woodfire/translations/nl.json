@@ -37,16 +37,19 @@
         "description": "Apparaat: {address}\n\nJe kunt dit apparaat een andere naam geven. Om het te verwijderen, gebruik je de apparaatpagina in Home Assistant.",
         "data": {
           "name": "Naam",
-          "dashboard": "Dashboard met de kaart"
+          "dashboard": "Dashboard met de kaart",
+          "use_anyway": "Toch gebruiken"
         },
         "data_description": {
           "name": "De naam van de grill in Home Assistant. Handig als je er meer dan één hebt.",
-          "dashboard": "Optioneel. De pagina met de kaart van de grill, bijvoorbeeld /lovelace/grill. Op de apparaatpagina komt dan een link Bezoeken daarnaartoe."
+          "dashboard": "Optioneel. Kies de pagina met de kaart van de grill. Op de apparaatpagina komt dan een link Bezoeken daarnaartoe.",
+          "use_anyway": "Alleen als je zeker weet dat de pagina klopt."
         }
       }
     },
     "error": {
-      "invalid_dashboard": "Dit is geen pagina in Home Assistant. Het ziet eruit als /lovelace/grill."
+      "invalid_dashboard": "Dit is geen pagina in Home Assistant. Het ziet eruit als /lovelace/grill.",
+      "unknown_dashboard": "Deze pagina is niet gevonden. Kies er een uit de lijst, of vink Toch gebruiken aan."
     }
   },
   "issues": {

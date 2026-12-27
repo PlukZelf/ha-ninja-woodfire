@@ -304,6 +304,64 @@ async def test_wrong_dashboard_is_refused(hass: HomeAssistant, mock_commands, ty
     assert device_link(hass) is None
 
 
+class FakeDashboard:
+    def __init__(self, content: dict | None, title: str | None = None) -> None:
+        self.content, self.config = content, {"title": title} if title else None
+
+    async def async_load(self, force: bool) -> dict:
+        if self.content is None:
+            raise HomeAssistantError("no config found")
+        return self.content
+
+
+async def test_pick_a_dashboard_page(hass: HomeAssistant, mock_commands) -> None:
+    card = {"type": "custom:ninja-woodfire-card"}
+    hass.data["lovelace"] = SimpleNamespace(dashboards={
+        None: FakeDashboard({"views": [
+            {"title": "Home", "path": "home"},
+            {"cards": []},
+            {"title": "Grill", "path": "grill", "sections": [{"cards": [card]}]},
+        ]}),
+        "garden": FakeDashboard({"views": [{"cards": [card]}]}, "Garden"),
+        "made-up": FakeDashboard({"strategy": {"type": "map"}}, "Map"),
+        "never-edited": FakeDashboard(None, "Energy"),
+    })
+    entry = await setup_grill(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    options = result["data_schema"].schema["dashboard"].config["options"]
+    # Pages with the card first.
+    assert [(option["value"], option["label"]) for option in options] == [
+        ("/lovelace/grill", "Grill (/lovelace/grill)"),
+        ("/garden/0", "Garden (/garden/0)"),
+        ("/lovelace/home", "Home (/lovelace/home)"),
+        ("/lovelace/1", "lovelace (/lovelace/1)"),
+        ("/made-up", "Map (/made-up)"),
+    ]
+    for wrong in ("ninja", "/grill", "/lovelace/ninja", "/lovelace/3", "/never-edited"):
+        result = await hass.config_entries.options.async_configure(result["flow_id"], {"dashboard": wrong})
+        assert result["type"] == "form" and result["errors"] == {"dashboard": "unknown_dashboard"}
+        assert "use_anyway" in result["data_schema"].schema
+    assert device_link(hass) is None
+    for good in ("/lovelace/grill", "/lovelace/2", "/lovelace", "/garden/0", "/made-up/anything"):
+        assert (await set_dashboard(hass, entry, dashboard=good))["type"] == "create_entry"
+        assert device_link(hass) == f"homeassistant:/{good}"
+    assert (await set_dashboard(hass, entry))["type"] == "create_entry"
+    assert device_link(hass) is None
+
+    # An unknown page can be used after the warning; a tick counts only for that page.
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert "use_anyway" not in result["data_schema"].schema
+    for data in ({"dashboard": "/other/a"}, {"dashboard": "/other/b", "use_anyway": True}):
+        result = await hass.config_entries.options.async_configure(result["flow_id"], data)
+        assert result["errors"] == {"dashboard": "unknown_dashboard"}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"dashboard": "/other/b", "use_anyway": True}
+    )
+    await hass.async_block_till_done()
+    assert result["type"] == "create_entry" and "use_anyway" not in entry.options
+    assert device_link(hass) == "homeassistant://other/b"
+
+
 # --------------------------------------------------------------- setup
 
 

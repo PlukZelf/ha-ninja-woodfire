@@ -42,6 +42,7 @@ from .const import (
     DOMAIN,
     NINJA_SERVICE_UUID,
 )
+from .dashboards import async_get_pages
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -49,8 +50,25 @@ _LOGGER = logging.getLogger(__name__)
 _DASHBOARD = re.compile(r"(?:https?://[^/\s]+)?/?([\w-]+(?:/[\w-]+)*)/?(?:[?#]\S*)?")
 _ADDRESS = re.compile(r"[0-9A-F]{2}(:[0-9A-F]{2}){5}")
 
-# Checkbox in the setup form, shown only with a warning about the address.
+# Checkboxes shown only with a warning, about the address or the dashboard.
 CONF_ADD_ANYWAY = "add_anyway"
+CONF_USE_ANYWAY = "use_anyway"
+
+
+def _pick_or_type(choices: dict[str, str]) -> Any:
+    """A list that also takes typed text; only a text field without choices."""
+    if not choices:
+        return str
+    return SelectSelector(
+        SelectSelectorConfig(
+            options=[
+                SelectOptionDict(value=value, label=label)
+                for value, label in choices.items()
+            ],
+            custom_value=True,
+            mode=SelectSelectorMode.DROPDOWN,
+        )
+    )
 
 
 def _is_ninja_device(info: BluetoothServiceInfoBleak) -> bool:
@@ -165,19 +183,7 @@ class NinjaWoodfireConfigFlow(ConfigFlow, domain=DOMAIN):
                 if key != CONF_ADD_ANYWAY
             }
 
-        address_field: Any = str
-        if discovered:
-            address_field = SelectSelector(
-                SelectSelectorConfig(
-                    options=[
-                        SelectOptionDict(value=address, label=label)
-                        for address, label in discovered.items()
-                    ],
-                    custom_value=True,
-                    mode=SelectSelectorMode.DROPDOWN,
-                )
-            )
-        fields: dict[Any, Any] = {vol.Required(CONF_ADDRESS): address_field}
+        fields: dict[Any, Any] = {vol.Required(CONF_ADDRESS): _pick_or_type(discovered)}
         if errors.get(CONF_ADDRESS) in ("not_found", "not_recognized"):
             fields[vol.Optional(CONF_ADD_ANYWAY, default=False)] = bool
         fields[vol.Optional(CONF_NAME, default="Ninja Woodfire")] = str
@@ -218,6 +224,7 @@ class NinjaWoodfireOptionsFlow(OptionsFlow):
 
     def __init__(self, config_entry) -> None:
         self._config_entry = config_entry
+        self._warned_page: str | None = None
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -228,13 +235,23 @@ class NinjaWoodfireOptionsFlow(OptionsFlow):
             CONF_NAME, self._config_entry.data.get(CONF_NAME, "Ninja Woodfire")
         )
         address = self._config_entry.data.get(CONF_ADDRESS, "")
+        pages = await async_get_pages(self.hass)
 
         if user_input is not None:
             new_name = user_input.get(CONF_NAME, current_name).strip() or current_name
             typed = user_input.get(CONF_DASHBOARD, "").strip()
-            page = _DASHBOARD.fullmatch(typed)
+            match = _DASHBOARD.fullmatch(typed)
+            page = f"/{match[1]}" if match else ""
             if typed and not page:
                 errors[CONF_DASHBOARD] = "invalid_dashboard"
+            elif (
+                page
+                and not pages.exists(page)
+                # The checkbox only counts for the page it was shown with.
+                and not (user_input.get(CONF_USE_ANYWAY) and page == self._warned_page)
+            ):
+                errors[CONF_DASHBOARD] = "unknown_dashboard"
+                self._warned_page = page
             else:
                 self.hass.config_entries.async_update_entry(self._config_entry, title=new_name)
                 # Keep the other options (such as the Connect switch).
@@ -243,17 +260,23 @@ class NinjaWoodfireOptionsFlow(OptionsFlow):
                     data={
                         **self._config_entry.options,
                         CONF_NAME: new_name,
-                        CONF_DASHBOARD: f"/{page[1]}" if page else "",
+                        CONF_DASHBOARD: page,
                     },
                 )
-
-        schema = vol.Schema(
-            {
-                vol.Optional(CONF_NAME, default=current_name): str,
-                # No default: that would make it impossible to clear the field.
-                vol.Optional(CONF_DASHBOARD): str,
+            user_input = {
+                key: value
+                for key, value in user_input.items()
+                if key != CONF_USE_ANYWAY
             }
-        )
+
+        fields: dict[Any, Any] = {
+            vol.Optional(CONF_NAME, default=current_name): str,
+            # No default: that would make it impossible to clear the field.
+            vol.Optional(CONF_DASHBOARD): _pick_or_type(pages.labels),
+        }
+        if errors.get(CONF_DASHBOARD) == "unknown_dashboard":
+            fields[vol.Optional(CONF_USE_ANYWAY, default=False)] = bool
+        schema = vol.Schema(fields)
 
         return self.async_show_form(
             step_id="init",

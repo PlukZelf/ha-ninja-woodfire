@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 The format is based on Keep a Changelog, and this project follows semantic versioning (0.x releases).
 
+## Unreleased
+
+### Changed
+
+- Option **Dashboard with the card**: pick the page from a list, with the pages
+  that have the card on top. A page that is not found gives a
+  warning; tick **Use anyway** to use it all the same.
+
 ## 0.11.0
 
 ### Added

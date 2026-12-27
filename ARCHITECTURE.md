@@ -135,6 +135,7 @@ other's notifications.
 custom_components/ninja_woodfire/
   __init__.py        setup, teardown, start_cook action, registry cleanup
   config_flow.py     Bluetooth discovery, manual address entry, options (name, dashboard link)
+  dashboards.py      dashboard pages to pick from in the options
   coordinator.py     latest state, presence, passive-scanning repair issue
   bluetooth.py       advertisement listener
   crypto.py          advertisement decryption

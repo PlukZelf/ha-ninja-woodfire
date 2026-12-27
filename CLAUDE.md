@@ -505,7 +505,8 @@ connectedToBluetooth / connectedToInternet / error
   grill, dus geen garantie voor andere modellen). Elk ander adres kan getypt
   worden; bij geen signaal of niet herkend eerst een waarschuwing met vinkje
   `add_anyway`, dat alleen telt voor dat adres. Optie `dashboard`: link
-  "Bezoeken" op de apparaatpagina (`configuration_url`), leeg = geen link.
+  "Bezoeken" op de apparaatpagina (`configuration_url`), leeg = geen link; te kiezen
+  uit een lijst (`dashboards.py`, leest HA's `lovelace`-data), kaartpagina's bovenaan.
   Teksten in `strings.json`, `en.json` en `nl.json` gelijk houden (getest).
 - **Diagnosebestand:** nooit het MAC-adres, ook niet in een issue-id (HA zet die
   er zelf bij). `oven_current_temp_f` is °F, zoals de grill het uitzendt.

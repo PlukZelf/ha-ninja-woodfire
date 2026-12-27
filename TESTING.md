@@ -233,10 +233,10 @@ Each command from Home Assistant takes a few seconds (connect, send, disconnect)
 
 - Preconditions: Grill set up; a dashboard page with the card.
 - Steps:
-  1. **Configure** → fill in the page in **Dashboard with the card**, for example `/lovelace/grill`, and submit. Open the grill's device page and press **Visit**, in a browser and in the Companion app.
-  2. Fill in `my grill`.
+  1. **Configure** → open the list at **Dashboard with the card**, pick the page and submit. Open the grill's device page and press **Visit**, in a browser and in the Companion app.
+  2. Type `my grill`, and then the name of a page that does not exist, such as `/lovelace/nothing`.
   3. Clear the field and submit.
-- Expected: Step 1 opens the dashboard with the card; the sensors stay available while saving. Step 2 shows a message and saves nothing. After step 3 the link is gone. Without this option there is never a link.
+- Expected: The list shows the pages of all dashboards, those with the card on top. Step 1 opens the dashboard with the card; the sensors stay available while saving. Step 2 shows a message for each and saves nothing; for the second one there is also a **Use anyway** checkbox, which saves it all the same. After step 3 the link is gone. Without this option there is never a link.
 
 **DISC-7 — Passive-scanning Repair issue**
 
