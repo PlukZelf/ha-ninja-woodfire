@@ -57,4 +57,4 @@ body:
     id: diagnostics
     attributes:
       label: Diagnostics
-      description: "Settings → Devices & services → Ninja Woodfire → ⋮ → Download diagnostics, taken while the grill is cooking."
+      description: "Settings → Devices & services → Ninja Woodfire → ⋮ → Download diagnostics, taken while the grill is cooking. Up to version 0.10.0 the grill's address can still be in it, under issues near the end: replace it with AA:BB:CC:DD:EE:FF before you attach the file."

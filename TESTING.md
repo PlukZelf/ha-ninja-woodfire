@@ -111,9 +111,10 @@ All tests must pass before a release. With `pytest tests/ --cov` the run also fa
 | `tests/test_command_cycle.py` | The Bluetooth connection for one command, against a simulated grill that decrypts what it receives: the counter is echoed, start and stop arrive with the right values, and a clear error when the grill does not answer, no adapter can connect, the connection fails or times out. |
 | `tests/test_bluetooth.py` | Reading the two halves of a broadcast from raw advertisement data, in any order or one at a time, and ignoring other devices' data. |
 | `tests/card.test.js` | The dashboard card: what it shows in each state, quick presses sent as one command, changes sent one at a time, stop sent at once, hidden food presets, extra sensors with a name, target and hiding. |
-| `tests/test_integration.py` | The integration in a running Home Assistant with a simulated grill. Setup: discovery, other devices ignored, already configured, manual address, renaming keeps the Connect setting, all entities created, obsolete entities removed, removing and adding the integration again, unloading. Monitoring: every cook phase (Idle, Igniting, Preheating, Add food, Cooking, Turn food, Resting, Done, Lid or grill, Close lid), no cook time during a probe cook, lid, Grill HI target, number limits per mode, grill temperature in °F converted, probes with manual targets and presets (and an unknown preset), Off when the grill goes out of range. Probe controls: only available while the probe is plugged in, set during a cook, kept when the cook is changed, an idle probe target sent with Start Cook, the manual target range. Connect switch, the passive-scanning Repair issue, the diagnostics download. Control through the entities: the idle cook plan, changes during a cook, Start and Stop, refusals with an error message, Woodfire refused during a cook and unavailable for a cook started on the grill, a failing Bluetooth command. The `start_cook` action: plain, with `device_id`, invalid values, refused while cooking. |
+| `tests/test_integration.py` | The integration in a running Home Assistant with a simulated grill. Setup: discovery, other devices ignored, already configured, only new grills in the list, typed address (format, warning when not received or not recognized, Add anyway, correcting it), renaming keeps the Connect setting, the link to a dashboard, all entities created, obsolete entities removed, removing and adding the integration again, unloading. Monitoring: every cook phase (Idle, Igniting, Preheating, Add food, Cooking, Turn food, Resting, Done, Lid or grill, Close lid), no cook time during a probe cook, lid, Grill HI target, number limits per mode, grill temperature in °F converted, probes with manual targets and presets (and an unknown preset), Off when the grill goes out of range. Probe controls: only available while the probe is plugged in, set during a cook, kept when the cook is changed, an idle probe target sent with Start Cook, the manual target range. Connect switch, the passive-scanning Repair issue, the diagnostics download. Control through the entities: the idle cook plan, changes during a cook, Start and Stop, refusals with an error message, Woodfire refused during a cook and unavailable for a cook started on the grill, a failing Bluetooth command. The `start_cook` action: plain, with `device_id`, invalid values, refused while cooking. |
 | `tests/test_blueprint_automations.py` | The notification blueprint as real automations on a simulated grill: grill online (with the grill's name and a link to its device page) after being offline but not after a restart, add food sent and cleared when the lid opens, turn food when the grill shows "flip" and cleared when the lid opens or the cook ends, food ready on "done" or per probe (one notification for a probe cook, not two) and cleared when the lid opens, every notification shows the grill's name and opens the device page, sent to every chosen phone (also when one of them fails), nothing for deselected notifications, no notification when you stop the cook yourself, no repeated notifications when the grill comes back in range, the grill temperature not mistaken for a probe, and the automation is related to the grill's device. |
 | `tests/test_blueprints.py` | The notification blueprint is the only one present, is a valid Home Assistant blueprint with every input it uses declared, and has all notifications on by default. |
+| `tests/test_translations.py` | All texts exist in every language; every field and message of the setup form has one. |
 | `tests/test_diagnostics.py` | Diagnostics never contain the grill's Bluetooth address. |
 
 Not covered by automated tests: the real Bluetooth radio and range, whether the grill accepts a command, what the grill's display shows, installing through the Marketplace, how the dashboard card looks in a browser, and how a notification looks on a phone. The manual tests below cover these; the other manual tests repeat on a real grill what the automated tests already check.
@@ -211,10 +212,10 @@ Each command from Home Assistant takes a few seconds (connect, send, disconnect)
 - Preconditions: Integration not set up. Do steps 1–4 once with the grill in range (type in the dropdown) and once with it unplugged (a plain text field).
 - Steps:
   1. **Add Integration** → **Ninja Woodfire**. Submit something that is not an address, for example `NCEU`.
-  2. Submit the address of another Bluetooth device in range, and close the warning without confirming.
-  3. Start again and submit an address that does not exist, and close the warning without confirming.
-  4. Submit the grill's address.
-- Expected: Step 1 shows a message and the form stays open. Step 2 warns "Not recognized as a Ninja Woodfire", step 3 "No signal from this address"; nothing is added until you confirm. Step 4 adds the grill, with the no-signal warning first when it is unplugged; once it is received, Connected turns on and the sensors fill. Small letters and dashes in the address are accepted.
+  2. Submit the address of another Bluetooth device in range.
+  3. Change it in the same form to an address that does not exist, tick **Add anyway** and submit.
+  4. Change it to the grill's address and submit.
+- Expected: Step 1 shows a message, without a checkbox. Step 2 shows "This device does not look like a Ninja Woodfire" and an **Add anyway** checkbox. Step 3 warns again, "No signal from this address", with the checkbox cleared: a tick only counts for the address it was shown with. Nothing is added so far. Step 4 adds the grill; when it is unplugged, tick **Add anyway** after the warning, and once it is received, Connected turns on and the sensors fill. Small letters and dashes in the address are accepted.
 
 **DISC-5 — Second grill**
 
@@ -227,6 +228,15 @@ Each command from Home Assistant takes a few seconds (connect, send, disconnect)
 - Preconditions: Grill set up.
 - Steps: **Settings → Devices & Services → Ninja Woodfire → Configure**. The dialog shows the device address. Change **Name** and submit. Then check the Connect switch state, and reload the integration.
 - Expected: The dialog saves without error and the integration reloads with the new name, without a restart. The Connect switch keeps its state. Entity IDs do not change. Record what happens to the device name. You can also rename the device on its device page (pencil icon).
+
+**DISC-10 — Link to the dashboard**
+
+- Preconditions: Grill set up; a dashboard page with the card.
+- Steps:
+  1. **Configure** → fill in the page in **Dashboard with the card**, for example `/lovelace/grill`, and submit. Open the grill's device page and press **Visit**, in a browser and in the Companion app.
+  2. Fill in `my grill`.
+  3. Clear the field and submit.
+- Expected: Step 1 opens the dashboard with the card; the sensors stay available while saving. Step 2 shows a message and saves nothing. After step 3 the link is gone. Without this option there is never a link.
 
 **DISC-7 — Passive-scanning Repair issue**
 
@@ -844,6 +854,7 @@ Report header: integration version ____ · Home Assistant version ____ · instal
 | DISC-7 | Passive-scanning Repair raised | | |
 | DISC-8 | Repair fixed by active scanning | | |
 | DISC-9 | Repair cleared by Connect off | | |
+| DISC-10 | Link to the dashboard | | |
 | MON-1 | State Idle | | |
 | MON-2 | State Preheating / Add food / Cooking / Turn food / Resting / Done | | |
 | MON-2a | State Igniting | | |

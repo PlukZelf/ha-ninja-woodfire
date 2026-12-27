@@ -134,7 +134,7 @@ def build_state_from_halves(half1: bytes, half2: bytes) -> NinjaState:
     # with the cook (live 26-12-2026).
     state.probe_cook = bool(header[7])
     state.oven_time_left_s = header[13]
-    state.oven_current_temp_c = header[14]
+    state.oven_current_temp_f = header[14]
     state.oven_time_set_s = header[18]
     state.oven_desired_temp_c = header[19] | (header[9] << 8)
 
@@ -179,7 +179,7 @@ def build_state_from_halves(half1: bytes, half2: bytes) -> NinjaState:
         "Decoded advert: mode=%s oven=%s/%s°C time=%s/%ss p1=%s p2=%s "
         "(unmapped header=%s extra=%s final=%s)",
         state.cook_mode,
-        state.oven_current_temp_c,
+        state.oven_current_temp_f,
         state.oven_desired_temp_c,
         state.oven_time_left_s,
         state.oven_time_set_s,

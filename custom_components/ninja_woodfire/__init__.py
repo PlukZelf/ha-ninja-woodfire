@@ -16,7 +16,14 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.typing import ConfigType
 
-from .const import CONF_ADDRESS, CONF_CONNECT_ENABLED, COOK_MODE_SLUGS, DOMAIN, MODE_LIMITS
+from .const import (
+    CONF_ADDRESS,
+    CONF_CONNECT_ENABLED,
+    CONF_DASHBOARD,
+    COOK_MODE_SLUGS,
+    DOMAIN,
+    MODE_LIMITS,
+)
 from .frontend import async_setup_frontend
 
 _LOGGER = logging.getLogger(__name__)
@@ -127,6 +134,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: NinjaWoodfireConfigEntry
     await coordinator.async_start()
     await coordinator.async_config_entry_first_refresh()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    _link_dashboard(hass, entry)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     return True
 
@@ -136,6 +144,18 @@ async def _async_options_updated(hass: HomeAssistant, entry: NinjaWoodfireConfig
     new_name = entry.options.get(CONF_NAME, entry.data.get(CONF_NAME, "Ninja Woodfire"))
     if new_name != entry.runtime_data.device_name:
         await hass.config_entries.async_reload(entry.entry_id)
+    else:
+        _link_dashboard(hass, entry)
+
+
+def _link_dashboard(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Link the device page to the dashboard from the options, if any."""
+    registry = dr.async_get(hass)
+    path: str = entry.options.get(CONF_DASHBOARD, "")
+    if device := registry.async_get_device(identifiers={(DOMAIN, entry.data[CONF_ADDRESS])}):
+        registry.async_update_device(
+            device.id, configuration_url=f"homeassistant:/{path}" if path else None
+        )
 
 
 def _remove_obsolete_entities(hass: HomeAssistant, entry: ConfigEntry, address: str) -> None:

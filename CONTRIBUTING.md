@@ -13,7 +13,8 @@ Open an issue with the **Bug report** template and include:
   whether it uses active scanning;
 - what you did, what you expected and what happened;
 - the diagnostics file: **Settings → Devices & services → Ninja Woodfire →
-  ⋮ → Download diagnostics**;
+  ⋮ → Download diagnostics**. Up to version 0.10.0 the grill's address can
+  still be in it, under `issues` near the end: replace it first;
 - a debug log of the problem (see below).
 
 **Never paste your grill's Bluetooth/MAC address, serial number, Bluetooth name

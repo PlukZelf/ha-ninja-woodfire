@@ -109,6 +109,10 @@ class NinjaWoodfireCoordinator(DataUpdateCoordinator[NinjaState]):
         """Register the passive scanner. Called from __init__.py setup."""
         if self._connect_enabled:
             self._scanner.start()
+        # Home Assistant keeps old issues after a restart; up to 0.10.0 their id
+        # contained the grill's address.
+        ir.async_delete_issue(self.hass, DOMAIN, f"passive_scanning_{self._address}")
+        ir.async_delete_issue(self.hass, DOMAIN, self._issue_id)
         self._state = NinjaState(connected=False)
         self.async_set_updated_data(self._state)
         _LOGGER.debug(
@@ -148,10 +152,16 @@ class NinjaWoodfireCoordinator(DataUpdateCoordinator[NinjaState]):
         )
         self.async_set_updated_data(self._state)
 
+    @property
+    def _issue_id(self) -> str:
+        # Not the address: Home Assistant puts issue ids in the diagnostics.
+        assert self.config_entry
+        return f"passive_scanning_{self.config_entry.entry_id}"
+
     @callback
     def _clear_passive_scanning_issue(self) -> None:
         if self._issue_active:
-            ir.async_delete_issue(self.hass, DOMAIN, f"passive_scanning_{self._address}")
+            ir.async_delete_issue(self.hass, DOMAIN, self._issue_id)
             self._issue_active = False
 
     @callback
@@ -244,7 +254,7 @@ class NinjaWoodfireCoordinator(DataUpdateCoordinator[NinjaState]):
                     ir.async_create_issue(
                         self.hass,
                         DOMAIN,
-                        f"passive_scanning_{self._address}",
+                        self._issue_id,
                         is_fixable=False,
                         severity=ir.IssueSeverity.WARNING,
                         translation_key="passive_scanning",

@@ -11,6 +11,8 @@ The format is based on Keep a Changelog, and this project follows semantic versi
 - Dashboard card: hide an extra sensor for now, for example the probes of a
   thermometer you are not using. It comes back when you want, or by itself
   after 24 hours.
+- Option **Dashboard with the card** under Configure: the grill's device page
+  gets a link to that page.
 
 ### Changed
 
@@ -21,8 +23,16 @@ The format is based on Keep a Changelog, and this project follows semantic versi
 - The log says once when the grill is gone and when it is back.
 - Setup lists only Ninja grills that are not added yet, instead of every
   Bluetooth device, and explains each field.
-- Setup always accepts a Bluetooth address typed by hand, with a warning when
-  nothing is received from it or it is not recognized as a Ninja grill.
+- Setup accepts any Bluetooth address typed by hand. When nothing is received
+  from it or it is not recognized as a Ninja grill, you get a warning and can
+  correct it or tick **Add anyway**.
+
+### Fixed
+
+- Downloaded diagnostics could contain the grill's Bluetooth address, in the id
+  of an old Repair issue about active scanning. That issue is removed at the
+  next start.
+- Diagnostics labelled the grill temperature as °C; the grill reports °F.
 
 ## 0.10.0
 

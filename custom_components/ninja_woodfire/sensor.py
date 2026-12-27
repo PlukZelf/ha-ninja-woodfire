@@ -58,7 +58,7 @@ SENSOR_DESCRIPTIONS: tuple[NinjaSensorDescription, ...] = (
         native_unit_of_measurement=UnitOfTemperature.FAHRENHEIT,
         device_class=SensorDeviceClass.TEMPERATURE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda s: s.oven_current_temp_c or None,
+        value_fn=lambda s: s.oven_current_temp_f or None,
     ),
     NinjaSensorDescription(
         key="time_left",

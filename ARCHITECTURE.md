@@ -40,7 +40,7 @@ Control
   and the scan response (23-byte payload). The scan response only reaches
   adapters that scan **actively**. The coordinator pairs the two halves that
   arrive within a few seconds of each other. After 30 unpaired 20-byte halves
-  in a row it raises a Repair issue (`passive_scanning_<address>`) explaining
+  in a row it raises a Repair issue (`passive_scanning_<entry id>`) explaining
   how to enable active scanning; the issue is removed after the next complete
   broadcast.
 - Home Assistant's Bluetooth stack merges manufacturer data per company id, so
@@ -134,7 +134,7 @@ other's notifications.
 ```text
 custom_components/ninja_woodfire/
   __init__.py        setup, teardown, start_cook action, registry cleanup
-  config_flow.py     Bluetooth discovery, manual address entry, rename option
+  config_flow.py     Bluetooth discovery, manual address entry, options (name, dashboard link)
   coordinator.py     latest state, presence, passive-scanning repair issue
   bluetooth.py       advertisement listener
   crypto.py          advertisement decryption

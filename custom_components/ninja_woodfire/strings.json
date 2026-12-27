@@ -6,28 +6,24 @@
         "description": "Select a nearby Ninja Woodfire device or enter a Bluetooth address manually.",
         "data": {
           "address": "Bluetooth address",
+          "add_anyway": "Add anyway",
           "name": "Name"
         },
         "data_description": {
           "address": "Pick a grill from the list or type a Bluetooth address, for example AA:BB:CC:DD:EE:FF.",
+          "add_anyway": "Only if the address is correct. If not, change it above.",
           "name": "The name of the grill in Home Assistant. Handy when you have more than one."
         }
       },
       "bluetooth_confirm": {
         "title": "Ninja Woodfire found",
         "description": "Do you want to add **{name}** ({address}) to Home Assistant?\n\nOnly confirm if this is your device."
-      },
-      "not_found": {
-        "title": "No signal from this address",
-        "description": "Home Assistant receives nothing from {address}. The grill may be unplugged or out of range, or the address may be wrong.\n\nAdd it anyway? It starts working once the grill is received."
-      },
-      "not_recognized": {
-        "title": "Not recognized as a Ninja Woodfire",
-        "description": "The device with address {address} does not look like a Ninja Woodfire. It may be another device, or a model this integration does not know.\n\nAdd it anyway? It may not work."
       }
     },
     "error": {
-      "invalid_address": "This is not a Bluetooth address. It looks like AA:BB:CC:DD:EE:FF."
+      "invalid_address": "This is not a Bluetooth address. It looks like AA:BB:CC:DD:EE:FF.",
+      "not_found": "No signal from this address. The grill may be unplugged or out of range, or the address is wrong. Correct it, or tick Add anyway.",
+      "not_recognized": "This device does not look like a Ninja Woodfire. It may be another device, or a model that may not work. Change the address, or tick Add anyway."
     },
     "abort": {
       "already_configured": "This device is already configured.",
@@ -40,12 +36,17 @@
         "title": "Ninja Woodfire options",
         "description": "Device: {address}\n\nYou can rename this device. To remove it, use the device page in Home Assistant.",
         "data": {
-          "name": "Name"
+          "name": "Name",
+          "dashboard": "Dashboard with the card"
         },
         "data_description": {
-          "name": "The name of the grill in Home Assistant. Handy when you have more than one."
+          "name": "The name of the grill in Home Assistant. Handy when you have more than one.",
+          "dashboard": "Optional. The page with the grill's card, for example /lovelace/grill. The device page then gets a Visit link to it."
         }
       }
+    },
+    "error": {
+      "invalid_dashboard": "This is not a page in Home Assistant. It looks like /lovelace/grill."
     }
   },
   "issues": {

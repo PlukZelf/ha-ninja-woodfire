@@ -61,7 +61,7 @@ Then restart Home Assistant.
 
 1. Power on the grill and keep it within Bluetooth range.
 2. **Settings → Devices & Services → Add Integration**, search for **Ninja Woodfire**.
-3. The grill is usually discovered over Bluetooth automatically. If not, pick it from the list, which shows the Ninja grills that are in range and not added yet, or type its Bluetooth address (for example `AA:BB:CC:DD:EE:FF`). Any address can be added; you get a warning when Home Assistant receives nothing from it or does not recognize it as a Ninja grill.
+3. The grill is usually discovered over Bluetooth automatically. If not, pick it from the list, which shows the Ninja grills that are in range and not added yet, or type its Bluetooth address (for example `AA:BB:CC:DD:EE:FF`). Any address can be added. When Home Assistant receives nothing from it or does not recognize it as a Ninja grill, you get a warning; correct the address, or tick **Add anyway**.
 
 No pairing is needed.
 
@@ -189,6 +189,8 @@ The integration comes with a dashboard card for the grill. It is installed with 
 
 The card is light or dark, following your Home Assistant theme. Cook modes and the grill level are buttons; temperature, time and probe target can be typed or changed with − and +. A ring shows the preheat progress, the time left or the probe temperature against its target. It shows only what applies right now: the cook settings and **Start Cook** while the grill is idle, the temperature, time remaining and **Stop Cook** during a cook, preheat progress while igniting or preheating, and the probe rows only while a probe is plugged in. Cook Time is hidden when a probe target is set, because the grill then cooks to the probe instead of a timer. When the grill is off it shows only **Power On**; when it is out of range, only a message (and your extra sensors, if you added any). A change during a cook shows right away, with "Sending to the grill…" until the grill has taken it over. Tap the logo or the name to open the grill's device page.
 
+For a link from the device page back to the card, handy in the Companion app, fill in the page with the card under **Settings → Devices & Services → Ninja Woodfire → Configure → Dashboard with the card**, for example `/lovelace/grill`; the device page then has a **Visit** link.
+
 To add it: open a dashboard, select **Edit dashboard → Add card**, search for **Ninja Woodfire** and add it. Or add it in YAML:
 
 ```yaml
@@ -266,7 +268,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for how the pieces fit together. Layout o
 
 ```
 __init__.py           Setup, teardown and the start_cook action
-config_flow.py        Config flow (Bluetooth discovery + manual address)
+config_flow.py        Setup screens and options (name, dashboard link)
 coordinator.py        Tracks the grill's broadcasts and state
 bluetooth.py          Bluetooth advertisement listener
 crypto.py, advert*.py Decoding of the grill's broadcasts

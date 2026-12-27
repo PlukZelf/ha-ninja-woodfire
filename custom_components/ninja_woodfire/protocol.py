@@ -48,7 +48,7 @@ class NinjaState:
     # The grill's own mode number (0 = no cook); the control path reuses it.
     cook_mode_index: int = 0
 
-    oven_current_temp_c: int = 0    # reported in °F by the grill, see sensor.py
+    oven_current_temp_f: int = 0    # reported in °F by the grill, see sensor.py
     oven_desired_temp_c: int = 0
     # Cooking to a probe target instead of a timer. The time fields below then
     # hold no cook time (time_set is a progress in %).

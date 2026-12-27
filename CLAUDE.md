@@ -426,7 +426,7 @@ opgelost en meegeleverd als pure Python. Openstaand:
      passief scannen komen alleen 20-byte helften binnen en kan de state
      nooit gedecodeerd worden. De coordinator detecteert dit (30
      opeenvolgende ongepaarde 20-byte helften) en maakt een Repair issue
-     aan (`passive_scanning_<address>`) die de gebruiker naar
+     aan (`passive_scanning_<entry_id>`) die de gebruiker naar
      Instellingen → Reparaties verwijst.
 2. Advertisement-veldsemantiek verder bevestigen tegen live cook-sessies
    (zie `docs/crypto-status.md`).
@@ -500,6 +500,15 @@ connectedToBluetooth / connectedToInternet / error
   binary_sensors (Connected, Lid, probe plugged). Probe-controls zijn alleen
   beschikbaar als de probe is aangesloten. Verwijderde entiteiten worden bij setup uit
   het entity registry gehaald (`_REMOVED_ENTITY_KEYS` in `__init__.py`).
+- **Instelscherm** (`config_flow.py`): de lijst toont alleen apparaten met naam
+  `NCEU*` of company id 0x0C4F die nog niet zijn toegevoegd (bekend van één
+  grill, dus geen garantie voor andere modellen). Elk ander adres kan getypt
+  worden; bij geen signaal of niet herkend eerst een waarschuwing met vinkje
+  `add_anyway`, dat alleen telt voor dat adres. Optie `dashboard`: link
+  "Bezoeken" op de apparaatpagina (`configuration_url`), leeg = geen link.
+  Teksten in `strings.json`, `en.json` en `nl.json` gelijk houden (getest).
+- **Diagnosebestand:** nooit het MAC-adres, ook niet in een issue-id (HA zet die
+  er zelf bij). `oven_current_temp_f` is °F, zoals de grill het uitzendt.
 - **Modes van de Woodfire Pro Connect XL** (commando én advert header[3]),
   allemaal live bevestigd (24-12-2026), met de grenzen van het paneel
   (`const.MODE_LIMITS`):

@@ -6,28 +6,24 @@
         "description": "Selecteer een Ninja Woodfire in de buurt of voer handmatig een Bluetooth-adres in.",
         "data": {
           "address": "Bluetooth-adres",
+          "add_anyway": "Toch toevoegen",
           "name": "Naam"
         },
         "data_description": {
           "address": "Kies een grill uit de lijst of typ een Bluetooth-adres, bijvoorbeeld AA:BB:CC:DD:EE:FF.",
+          "add_anyway": "Alleen als het adres klopt. Klopt het niet, pas het dan hierboven aan.",
           "name": "De naam van de grill in Home Assistant. Handig als je er meer dan één hebt."
         }
       },
       "bluetooth_confirm": {
         "title": "Ninja Woodfire gevonden",
         "description": "Wil je **{name}** ({address}) toevoegen aan Home Assistant?\n\nBevestig alleen als dit jouw apparaat is."
-      },
-      "not_found": {
-        "title": "Geen signaal van dit adres",
-        "description": "Home Assistant ontvangt niets van {address}. Misschien zit de stekker van de grill er niet in, is hij buiten bereik of klopt het adres niet.\n\nToch toevoegen? Het gaat werken zodra de grill wordt ontvangen."
-      },
-      "not_recognized": {
-        "title": "Niet herkend als Ninja Woodfire",
-        "description": "Het apparaat met adres {address} lijkt geen Ninja Woodfire te zijn. Misschien is het een ander apparaat, of een model dat deze integratie niet kent.\n\nToch toevoegen? Misschien werkt het niet."
       }
     },
     "error": {
-      "invalid_address": "Dit is geen Bluetooth-adres. Het ziet eruit als AA:BB:CC:DD:EE:FF."
+      "invalid_address": "Dit is geen Bluetooth-adres. Het ziet eruit als AA:BB:CC:DD:EE:FF.",
+      "not_found": "Geen signaal van dit adres. Misschien zit de stekker van de grill er niet in, is hij buiten bereik of klopt het adres niet. Verbeter het adres, of vink Toch toevoegen aan.",
+      "not_recognized": "Dit apparaat lijkt geen Ninja Woodfire te zijn. Misschien is het een ander apparaat, of een model dat mogelijk niet werkt. Pas het adres aan, of vink Toch toevoegen aan."
     },
     "abort": {
       "already_configured": "Dit apparaat is al geconfigureerd.",
@@ -40,12 +36,17 @@
         "title": "Ninja Woodfire opties",
         "description": "Apparaat: {address}\n\nJe kunt dit apparaat een andere naam geven. Om het te verwijderen, gebruik je de apparaatpagina in Home Assistant.",
         "data": {
-          "name": "Naam"
+          "name": "Naam",
+          "dashboard": "Dashboard met de kaart"
         },
         "data_description": {
-          "name": "De naam van de grill in Home Assistant. Handig als je er meer dan één hebt."
+          "name": "De naam van de grill in Home Assistant. Handig als je er meer dan één hebt.",
+          "dashboard": "Optioneel. De pagina met de kaart van de grill, bijvoorbeeld /lovelace/grill. Op de apparaatpagina komt dan een link Bezoeken daarnaartoe."
         }
       }
+    },
+    "error": {
+      "invalid_dashboard": "Dit is geen pagina in Home Assistant. Het ziet eruit als /lovelace/grill."
     }
   },
   "issues": {

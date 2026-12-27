@@ -199,13 +199,30 @@ async def test_any_address_can_be_added_after_a_warning(
     """Also when the form shows a list of grills."""
     result = await start_setup(hass, LAMP, *others)
     result = await submit(hass, result, address, LAMP, *others, name="Other model")
-    assert result["type"] == "form" and result["step_id"] == warning
-    assert result["description_placeholders"] == {"address": address}
+    assert result["type"] == "form" and result["errors"] == {"address": warning}
+    assert "add_anyway" in result["data_schema"].schema
+    # Not ticked: nothing is added.
+    result = await submit(hass, result, address, LAMP, *others, name="Other model", add_anyway=False)
+    assert result["type"] == "form" and result["errors"] == {"address": warning}
     assert hass.config_entries.async_entries(DOMAIN) == []
-    with patch("custom_components.ninja_woodfire.async_setup_entry", return_value=True):
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    result = await submit(hass, result, address, LAMP, *others, name="Other model", add_anyway=True)
     assert result["type"] == "create_entry" and result["title"] == "Other model"
     assert result["result"].unique_id == address
+
+
+async def test_address_can_be_corrected_after_the_warning(hass: HomeAssistant) -> None:
+    result = await start_setup(hass)
+    assert "add_anyway" not in result["data_schema"].schema
+    result = await submit(hass, result, "11:22:33:44:55:99", name="Backyard grill")
+    typed = {str(k): (k.description or {}).get("suggested_value") for k in result["data_schema"].schema}
+    assert typed == {"address": "11:22:33:44:55:99", "add_anyway": None, "name": "Backyard grill"}
+    # A tick does not count for another address: that gives a new warning.
+    result = await submit(hass, result, "11:22:33:44:55:98", add_anyway=True)
+    assert result["type"] == "form" and result["errors"] == {"address": "not_found"}
+    typed = {str(k): (k.description or {}).get("suggested_value") for k in result["data_schema"].schema}
+    assert typed["add_anyway"] is None
+    result = await submit(hass, result, ADDRESS, discovery())
+    assert result["type"] == "create_entry" and result["result"].unique_id == ADDRESS
 
 
 async def test_list_shows_only_new_grills(hass: HomeAssistant) -> None:
@@ -236,10 +253,55 @@ async def test_rename_keeps_connect_setting(hass: HomeAssistant, mock_commands) 
     result = await hass.config_entries.options.async_configure(result["flow_id"], {"name": "Backyard grill"})
     await hass.async_block_till_done()
     assert result["type"] == "create_entry"
-    assert entry.options == {"connect_enabled": False, "name": "Backyard grill"}
+    assert entry.options == {"connect_enabled": False, "name": "Backyard grill", "dashboard": ""}
     assert entry.title == "Backyard grill"
     device = dr.async_get(hass).async_get_device(identifiers={(DOMAIN, ADDRESS)})
     assert device.name == "Backyard grill"
+
+
+async def set_dashboard(hass: HomeAssistant, entry, **data) -> dict:
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], data)
+    await hass.async_block_till_done()
+    return result
+
+
+def device_link(hass: HomeAssistant) -> str | None:
+    return dr.async_get(hass).async_get_device(identifiers={(DOMAIN, ADDRESS)}).configuration_url
+
+
+@pytest.mark.parametrize(
+    "typed", ["/lovelace/grill", " lovelace/grill/ ", "http://homeassistant.local:8123/lovelace/grill?edit=1"]
+)
+async def test_link_to_dashboard(hass: HomeAssistant, mock_commands, typed: str) -> None:
+    entry = await setup_grill(hass, options={"connect_enabled": False})
+    assert device_link(hass) is None
+    coordinator = entry.runtime_data
+    assert (await set_dashboard(hass, entry, dashboard=typed))["type"] == "create_entry"
+    assert device_link(hass) == "homeassistant://lovelace/grill"
+    assert entry.options["connect_enabled"] is False
+    assert entry.runtime_data is coordinator  # no reload, monitoring goes on
+
+    # It stays after a restart, and is shown again in the form.
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    assert device_link(hass) == "homeassistant://lovelace/grill"
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    shown = {str(k): (k.description or {}).get("suggested_value") for k in result["data_schema"].schema}
+    assert shown["dashboard"] == "/lovelace/grill"
+
+    # Together with a new name, and cleared again.
+    await set_dashboard(hass, entry, name="Backyard grill", dashboard="/grill-page")
+    assert device_link(hass) == "homeassistant://grill-page"
+    await set_dashboard(hass, entry)
+    assert device_link(hass) is None and entry.title == "Backyard grill"
+
+
+@pytest.mark.parametrize("typed", ["my grill", "javascript:alert(1)", "//", "ftp://x/y"])
+async def test_wrong_dashboard_is_refused(hass: HomeAssistant, mock_commands, typed: str) -> None:
+    entry = await setup_grill(hass)
+    result = await set_dashboard(hass, entry, dashboard=typed)
+    assert result["type"] == "form" and result["errors"] == {"dashboard": "invalid_dashboard"}
+    assert device_link(hass) is None
 
 
 # --------------------------------------------------------------- setup
@@ -649,7 +711,7 @@ async def test_passive_scanning_repair_issue(hass: HomeAssistant, mock_commands)
     for _ in range(30):
         entry.runtime_data._half_buffer.clear()
         entry.runtime_data._on_single_half(half1)
-    issue_id = f"passive_scanning_{ADDRESS}"
+    issue_id = f"passive_scanning_{entry.entry_id}"
     assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None
 
     await broadcast(hass, entry, COOKING)
@@ -915,3 +977,13 @@ async def test_card_finds_entities_whatever_their_ids(hass: HomeAssistant, mock_
     expected = {k for keys in ENTITY_KEYS.values() for k in keys} - {"probe2_target_temp"}
     assert set(entities) == expected
     assert entry.state is ConfigEntryState.LOADED
+
+
+async def test_old_repair_issues_are_removed(hass: HomeAssistant, mock_commands) -> None:
+    """Up to 0.10.0 the id held the address, and showed up in the diagnostics."""
+    ir.async_create_issue(
+        hass, DOMAIN, f"passive_scanning_{ADDRESS}", is_fixable=False,
+        severity=ir.IssueSeverity.WARNING, translation_key="passive_scanning",
+    )
+    await setup_grill(hass)
+    assert not [key for key in ir.async_get(hass).issues if key[0] == DOMAIN]

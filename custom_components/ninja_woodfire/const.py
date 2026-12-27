@@ -21,6 +21,7 @@ COMPANY_ID = 0x0C4F
 CONF_ADDRESS = "address"
 CONF_NAME = "name"
 CONF_CONNECT_ENABLED = "connect_enabled"
+CONF_DASHBOARD = "dashboard"
 
 # Control path tuning.
 CONTROL_COUNTER_TIMEOUT = 6.0   # seconds to wait for the challenge broadcast

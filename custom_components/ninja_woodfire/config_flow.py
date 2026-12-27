@@ -3,7 +3,7 @@
 Supports:
 - Automatic discovery via HA Bluetooth integration (preferred).
 - Manual entry of any Bluetooth address.
-- Options flow: rename the grill after initial setup.
+- Options flow: rename the grill, link its device page to a dashboard.
 
 Security:
 - Only devices that broadcast as a Ninja grill are listed. Any other address
@@ -38,20 +38,19 @@ from .const import (
     BLE_NAME_PREFIX,
     COMPANY_ID,
     CONF_ADDRESS,
+    CONF_DASHBOARD,
     DOMAIN,
     NINJA_SERVICE_UUID,
 )
 
 _LOGGER = logging.getLogger(__name__)
 
+# A page in Home Assistant, also when pasted as a full address.
+_DASHBOARD = re.compile(r"(?:https?://[^/\s]+)?/?([\w-]+(?:/[\w-]+)*)/?(?:[?#]\S*)?")
 _ADDRESS = re.compile(r"[0-9A-F]{2}(:[0-9A-F]{2}){5}")
 
-STEP_USER_SCHEMA = vol.Schema(
-    {
-        vol.Required(CONF_ADDRESS): str,
-        vol.Optional(CONF_NAME, default="Ninja Woodfire"): str,
-    }
-)
+# Checkbox in the setup form, shown only with a warning about the address.
+CONF_ADD_ANYWAY = "add_anyway"
 
 
 def _is_ninja_device(info: BluetoothServiceInfoBleak) -> bool:
@@ -80,6 +79,7 @@ class NinjaWoodfireConfigFlow(ConfigFlow, domain=DOMAIN):
     def __init__(self) -> None:
         self._discovered_address: str | None = None
         self._discovered_name: str | None = None
+        self._warned_address: str | None = None
 
     async def async_step_bluetooth(
         self, discovery_info: BluetoothServiceInfoBleak
@@ -143,62 +143,50 @@ class NinjaWoodfireConfigFlow(ConfigFlow, domain=DOMAIN):
             else:
                 await self.async_set_unique_id(address, raise_on_progress=False)
                 self._abort_if_unique_id_configured()
-                self._discovered_address = address
-                self._discovered_name = user_input[CONF_NAME]
                 if address not in seen:
-                    return await self.async_step_not_found()
-                if not _looks_like_grill(seen[address]):
-                    return await self.async_step_not_recognized()
-                return self._create_entry(address=address, name=user_input[CONF_NAME])
+                    warning = "not_found"
+                elif not _looks_like_grill(seen[address]):
+                    warning = "not_recognized"
+                else:
+                    warning = None
+                # The checkbox only counts for the address it was shown with.
+                confirmed = (
+                    user_input.get(CONF_ADD_ANYWAY) and address == self._warned_address
+                )
+                if warning is None or confirmed:
+                    return self._create_entry(
+                        address=address, name=user_input[CONF_NAME]
+                    )
+                errors[CONF_ADDRESS] = warning
+                self._warned_address = address
+            user_input = {
+                key: value
+                for key, value in user_input.items()
+                if key != CONF_ADD_ANYWAY
+            }
 
+        address_field: Any = str
         if discovered:
-            schema = vol.Schema(
-                {
-                    vol.Required(CONF_ADDRESS): SelectSelector(
-                        SelectSelectorConfig(
-                            options=[
-                                SelectOptionDict(value=address, label=label)
-                                for address, label in discovered.items()
-                            ],
-                            custom_value=True,
-                            mode=SelectSelectorMode.DROPDOWN,
-                        )
-                    ),
-                    vol.Optional(CONF_NAME, default="Ninja Woodfire"): str,
-                }
+            address_field = SelectSelector(
+                SelectSelectorConfig(
+                    options=[
+                        SelectOptionDict(value=address, label=label)
+                        for address, label in discovered.items()
+                    ],
+                    custom_value=True,
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
             )
-        else:
-            schema = STEP_USER_SCHEMA
+        fields: dict[Any, Any] = {vol.Required(CONF_ADDRESS): address_field}
+        if errors.get(CONF_ADDRESS) in ("not_found", "not_recognized"):
+            fields[vol.Optional(CONF_ADD_ANYWAY, default=False)] = bool
+        fields[vol.Optional(CONF_NAME, default="Ninja Woodfire")] = str
+        schema = vol.Schema(fields)
 
         return self.async_show_form(
             step_id="user",
             data_schema=self.add_suggested_values_to_schema(schema, user_input),
             errors=errors,
-        )
-
-    async def async_step_not_found(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Warn that nothing is received from the typed address."""
-        return self._add_anyway("not_found", user_input)
-
-    async def async_step_not_recognized(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """Warn that the typed address is not known to be a Ninja grill."""
-        return self._add_anyway("not_recognized", user_input)
-
-    def _add_anyway(
-        self, step_id: str, user_input: dict[str, Any] | None
-    ) -> ConfigFlowResult:
-        assert self._discovered_address and self._discovered_name is not None
-        if user_input is not None:
-            return self._create_entry(
-                address=self._discovered_address, name=self._discovered_name
-            )
-        return self.async_show_form(
-            step_id=step_id,
-            description_placeholders={"address": self._discovered_address},
         )
 
     def _create_entry(self, address: str, name: str) -> ConfigFlowResult:
@@ -217,10 +205,11 @@ class NinjaWoodfireConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class NinjaWoodfireOptionsFlow(OptionsFlow):
-    """Handle options: rename device or remove it.
+    """Handle options: rename the device, link it to a dashboard.
 
     Device management after initial setup:
     - Rename: change the display name.
+    - Dashboard: the page that the device page links to.
     - Remove: handled via HA's standard device removal UI.
 
     Adding a second device is done by running the integration setup again
@@ -233,7 +222,8 @@ class NinjaWoodfireOptionsFlow(OptionsFlow):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Show current device info and allow rename."""
+        """Show the current settings and save changes."""
+        errors: dict[str, str] = {}
         current_name = self._config_entry.options.get(
             CONF_NAME, self._config_entry.data.get(CONF_NAME, "Ninja Woodfire")
         )
@@ -241,22 +231,36 @@ class NinjaWoodfireOptionsFlow(OptionsFlow):
 
         if user_input is not None:
             new_name = user_input.get(CONF_NAME, current_name).strip() or current_name
-            self.hass.config_entries.async_update_entry(self._config_entry, title=new_name)
-            # Keep the other options (such as the Connect switch).
-            return self.async_create_entry(
-                title=new_name,
-                data={**self._config_entry.options, CONF_NAME: new_name},
-            )
+            typed = user_input.get(CONF_DASHBOARD, "").strip()
+            page = _DASHBOARD.fullmatch(typed)
+            if typed and not page:
+                errors[CONF_DASHBOARD] = "invalid_dashboard"
+            else:
+                self.hass.config_entries.async_update_entry(self._config_entry, title=new_name)
+                # Keep the other options (such as the Connect switch).
+                return self.async_create_entry(
+                    title=new_name,
+                    data={
+                        **self._config_entry.options,
+                        CONF_NAME: new_name,
+                        CONF_DASHBOARD: f"/{page[1]}" if page else "",
+                    },
+                )
 
         schema = vol.Schema(
             {
                 vol.Optional(CONF_NAME, default=current_name): str,
+                # No default: that would make it impossible to clear the field.
+                vol.Optional(CONF_DASHBOARD): str,
             }
         )
 
         return self.async_show_form(
             step_id="init",
-            data_schema=schema,
+            data_schema=self.add_suggested_values_to_schema(
+                schema, user_input or self._config_entry.options
+            ),
+            errors=errors,
             description_placeholders={
                 "address": address,
                 "name": current_name,

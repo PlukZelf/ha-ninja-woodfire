@@ -67,7 +67,7 @@ def test_build_state_from_halves_populates_state() -> None:
     assert state.raw_indicate == expected
     fields = decode_fields(expected)
     assert state.oven_time_left_s == fields["header"][13]
-    assert state.oven_current_temp_c == fields["header"][14]
+    assert state.oven_current_temp_f == fields["header"][14]
     h = fields["header"]
     probe1 = fields["probes"][0]
     assert state.oven_desired_temp_c == h[19] | (h[9] << 8)
